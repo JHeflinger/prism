@@ -49,6 +49,7 @@ static TargetCaps g_caps = { 0 };
 static BOOL g_gizmos = TRUE;
 static BOOL g_painting = FALSE;
 static vec2 g_last_mouse = { -1, -1 };
+static BOOL g_invert_painting = FALSE;
 
 static void DashedLine(Vector2 a, Vector2 b, float dash, float thick, Color col) {
     float len = hypotf(b.x - a.x, b.y - a.y);
@@ -320,7 +321,7 @@ static BOOL RigViewportUpdate(const ViewProjection* vp, const vec2 mouse, BOOL h
     if (anim && mode == RIG_MODE_WEIGHTS && !(pressed && alt)) {
         if (pressed) g_painting = TRUE;
         BOOL moved = mouse[0] != g_last_mouse[0] || mouse[1] != g_last_mouse[1];
-        if (hovered && (moved || g_painting)) RigPaint(vp, mouse, g_painting && down, ctrl, GetFrameTime());
+        if (hovered && (moved || g_painting)) RigPaint(vp, mouse, g_painting && down, g_invert_painting, GetFrameTime());
         g_last_mouse[0] = mouse[0];
         g_last_mouse[1] = mouse[1];
         return pressed;
@@ -813,6 +814,9 @@ static void UpdateViewportPanel(float width, float height) {
     BeginTextureMode(g_viewport_target);
     Draw(0, 0, width, height);
     EndTextureMode();
+
+    // post
+    g_invert_painting = FALSE;
 }
 
 static BOOL ExtrudeBoneCondition() {
@@ -822,6 +826,14 @@ static BOOL ExtrudeBoneCondition() {
 static void ExtrudeCurrentBone() {
     size_t made = RigExtrudeBone(RigActiveBone());
     if (made != (size_t)-1) { RigSelectBone(made, FALSE); SetEditBone(made); }
+}
+
+static BOOL WeightPaintCondition() {
+    return RigViewportActive() && RigGetMode() == RIG_MODE_WEIGHTS && RigActive();
+}
+
+static void InvertWeightPainting() {
+    g_invert_painting = TRUE;
 }
 
 Panel GenerateViewportPanel() {
@@ -853,5 +865,6 @@ Panel GenerateViewportPanel() {
     AddBind("snap to -Z", SnapNZAxis, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_ALIGN_Z, BIND_KEY_PRESSED });
     AddBind("delete selected", DeleteEditTarget, (BindCommand){ IK_DELETE, BIND_KEY_PRESSED });
     AddConditionalBind("extrude bone", ExtrudeBoneCondition, ExtrudeCurrentBone, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_EXTRUDE, BIND_KEY_PRESSED });
+    AddConditionalBind("hold to invert weight painting", WeightPaintCondition, InvertWeightPainting, (BindCommand){ IK_INVERT, BIND_KEY_END });
     return p;
 }
