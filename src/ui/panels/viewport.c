@@ -50,6 +50,9 @@ static BOOL g_gizmos = TRUE;
 static BOOL g_painting = FALSE;
 static vec2 g_last_mouse = { -1, -1 };
 static BOOL g_invert_painting = FALSE;
+static BOOL g_shift_select_rig = FALSE;
+static BOOL g_cancel_gizmo = FALSE;
+static BOOL g_quick_snap = FALSE;
 
 static void DashedLine(Vector2 a, Vector2 b, float dash, float thick, Color col) {
     float len = hypotf(b.x - a.x, b.y - a.y);
@@ -300,25 +303,7 @@ static BOOL RigViewportUpdate(const ViewProjection* vp, const vec2 mouse, BOOL h
     if (!RigViewportActive()) return FALSE;
     MeshAnimation* anim = RigActive();
     RigMode mode = RigGetMode();
-    BOOL keys = hovered && !InputsBlocked();
-    BOOL ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
-    BOOL alt = IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT);
-    BOOL shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-    if (keys && anim) {
-        if (IsKeyPressed(KEY_K) && mode == RIG_MODE_POSE) RigKeySelected(KEY_CHANNEL_ALL);
-        if (ctrl && mode == RIG_MODE_POSE) {
-            if (IsKeyPressed(KEY_R)) RigResetPose(RigSelectedCount() > 0, KEY_CHANNEL_ROTATION);
-            if (IsKeyPressed(KEY_G)) RigResetPose(RigSelectedCount() > 0, KEY_CHANNEL_LOCATION);
-            if (IsKeyPressed(KEY_S)) RigResetPose(RigSelectedCount() > 0, KEY_CHANNEL_SCALE);
-            if (IsKeyPressed(KEY_C)) RigCopyPose();
-            if (IsKeyPressed(KEY_V) && !shift) RigPastePose(FALSE);
-        }
-        if (mode == RIG_MODE_WEIGHTS) {
-            if (IsKeyPressed(KEY_LEFT_BRACKET)) RigBrush()->radius *= 0.85f;
-            if (IsKeyPressed(KEY_RIGHT_BRACKET)) RigBrush()->radius /= 0.85f;
-        }
-    }
-    if (anim && mode == RIG_MODE_WEIGHTS && !(pressed && alt)) {
+    if (anim && mode == RIG_MODE_WEIGHTS) {
         if (pressed) g_painting = TRUE;
         BOOL moved = mouse[0] != g_last_mouse[0] || mouse[1] != g_last_mouse[1];
         if (hovered && (moved || g_painting)) RigPaint(vp, mouse, g_painting && down, g_invert_painting, GetFrameTime());
@@ -330,10 +315,10 @@ static BOOL RigViewportUpdate(const ViewProjection* vp, const vec2 mouse, BOOL h
     size_t animid = (size_t)-1;
     size_t b = RigPickAnyBone(vp, mouse, BONE_PICK_PX, &animid);
     if (b != (size_t)-1) {
-        PickBone(animid, b, shift);
+        PickBone(animid, b, g_shift_select_rig);
         return TRUE;
     }
-    if (!shift) {
+    if (!g_shift_select_rig) {
         RigClearSelection();
         EditType type;
         size_t index;
@@ -648,7 +633,7 @@ static BOOL UpdateViewTools(float width, float height, Vector2 panel_position, B
     BOOL inputs_ok = !InputsBlocked();
     BOOL camera_keys = InputKeyDown(IK_PAN_CAMERA) || InputKeyDown(IK_PAN_SELECTED) || InputKeyDown(IK_ZOOM);
     BOOL pressed = InputButtonPressed(IK_MOUSELEFT) && hovered && !camera_keys;
-    BOOL down = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    BOOL down = InputButtonDown(IK_MOUSELEFT);
     BOOL interactive = hovered && inputs_ok && !camera_keys;
     TargetCaps caps = TargetQuery();
     if (hovered && inputs_ok && !InputKeyDown(IK_DEV)) {
@@ -686,8 +671,8 @@ static BOOL UpdateViewTools(float width, float height, Vector2 panel_position, B
         in.hover_enabled = interactive && !toolbar_over && !NavWidgetWantsMouse();
         in.pressed = pressed && in.hover_enabled;
         in.down = down;
-        in.cancel = IsKeyPressed(KEY_ESCAPE);
-        in.snap = g_snap != InputKeyDown(IK_LEFT_COMMAND);
+        in.cancel = g_cancel_gizmo;
+        in.snap = g_snap != g_quick_snap;
         GizmoResult result;
         GizmoUpdate(&g_gizmo, &g_view, &frame, &in, &result);
         if (result.began) {
@@ -755,7 +740,7 @@ static void UpdateViewportPanel(float width, float height) {
     g_view = ViewProjectionFrom(RendererCamera()->core, res.x, res.y, width, height);
     vec2 rigmouse = { GetMousePosition().x - g_viewport_position.x, GetMousePosition().y - g_viewport_position.y };
     BOOL rigpressed = InputButtonPressed(IK_MOUSELEFT) && g_lfocused && !camera_modifier && !InputsBlocked();
-    BOOL rigdown = IsMouseButtonDown(MOUSE_BUTTON_LEFT) && g_lfocused && !camera_modifier;
+    BOOL rigdown = InputButtonDown(IK_MOUSELEFT) && g_lfocused && !camera_modifier;
     BOOL rigconsumed = RigViewportUpdate(&g_view, rigmouse, hovered && !overlay_captured, rigpressed, rigdown);
 
     // selection controls
@@ -817,6 +802,9 @@ static void UpdateViewportPanel(float width, float height) {
 
     // post
     g_invert_painting = FALSE;
+    g_shift_select_rig = FALSE;
+    g_cancel_gizmo = FALSE;
+    g_quick_snap = FALSE;
 }
 
 static BOOL ExtrudeBoneCondition() {
@@ -834,6 +822,58 @@ static BOOL WeightPaintCondition() {
 
 static void InvertWeightPainting() {
     g_invert_painting = TRUE;
+}
+
+static void ShiftSelect() {
+    g_shift_select_rig = TRUE;
+}
+
+static void IncreaseWeightBrush() {
+    RigBrush()->radius /= 0.85f;
+}
+
+static void DecreaseWeightBrush() {
+    RigBrush()->radius *= 0.85f;
+}
+
+static BOOL KeyCondition() {
+    return RigViewportActive() && RigGetMode() == RIG_MODE_POSE && RigActive();
+}
+
+static void KeySelected() {
+    RigKeySelected(KEY_CHANNEL_ALL);
+}
+
+static void ResetPoseRotation() {
+    RigResetPose(RigSelectedCount() > 0, KEY_CHANNEL_ROTATION);
+}
+
+static void ResetPoseLocation() {
+    RigResetPose(RigSelectedCount() > 0, KEY_CHANNEL_LOCATION); 
+}
+
+static void ResetPoseScale() {
+    RigResetPose(RigSelectedCount() > 0, KEY_CHANNEL_SCALE);
+}
+
+static void CopyPose() {
+    RigCopyPose();
+}
+
+static void PastePose() {
+    RigPastePose(FALSE);
+}
+
+static BOOL GizmosCondition() {
+    return g_gizmos;
+}
+
+static void CancelGizmo() {
+    g_cancel_gizmo = TRUE;
+}
+
+static void SnapGizmo() {
+    g_quick_snap = TRUE;
 }
 
 Panel GenerateViewportPanel() {
@@ -864,7 +904,19 @@ Panel GenerateViewportPanel() {
     AddBind("snap to -Y", SnapNYAxis, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_ALIGN_Y, BIND_KEY_PRESSED });
     AddBind("snap to -Z", SnapNZAxis, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_ALIGN_Z, BIND_KEY_PRESSED });
     AddBind("delete selected", DeleteEditTarget, (BindCommand){ IK_DELETE, BIND_KEY_PRESSED });
+    AddBind("play/pause timeline", TimelineTogglePlay, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_PLAY, BIND_KEY_PRESSED });
     AddConditionalBind("extrude bone", ExtrudeBoneCondition, ExtrudeCurrentBone, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_EXTRUDE, BIND_KEY_PRESSED });
     AddConditionalBind("hold to invert weight painting", WeightPaintCondition, InvertWeightPainting, (BindCommand){ IK_INVERT, BIND_KEY_END });
+    AddConditionalBind("increase brush size", WeightPaintCondition, IncreaseWeightBrush, (BindCommand){ IK_INCREASE, BIND_KEY_PRESSED });
+    AddConditionalBind("decrease brush size", WeightPaintCondition, DecreaseWeightBrush, (BindCommand){ IK_DECREASE, BIND_KEY_PRESSED });
+    AddConditionalBind("key selected", KeyCondition, KeySelected, (BindCommand){ IK_KEY, BIND_KEY_PRESSED });
+    AddConditionalBind("reset posed rotation", KeyCondition, ResetPoseRotation, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_RESET_ROTATION, BIND_KEY_PRESSED });
+    AddConditionalBind("reset posed location", KeyCondition, ResetPoseLocation, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_RESET_LOCATION, BIND_KEY_PRESSED });
+    AddConditionalBind("reset posed scale", KeyCondition, ResetPoseScale, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_RESET_SCALE, BIND_KEY_PRESSED });
+    AddConditionalBind("copy pose", KeyCondition, CopyPose, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_COPY, BIND_KEY_PRESSED });
+    AddConditionalBind("paste pose", KeyCondition, PastePose, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_PASTE, BIND_KEY_PRESSED });
+    AddConditionalBind("hold to select multiple bones", RigViewportActive, ShiftSelect, (BindCommand){ IK_MULTIPLE, BIND_KEY_END });
+    AddConditionalBind("cancel gizmo", GizmosCondition, CancelGizmo, (BindCommand){ IK_ESCAPE, BIND_KEY_PRESSED });
+    AddConditionalBind("gizmo quick snap", GizmosCondition, SnapGizmo, (BindCommand){ IK_QUICKSNAP, BIND_KEY_END });
     return p;
 }

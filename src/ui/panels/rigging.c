@@ -67,7 +67,7 @@ static void DrawBoneTree(MeshAnimation* anim, float width) {
     for (size_t b = sk->bonecount; b-- > 0;) if (sk->bones[b].parent >= sk->bonecount) { stack[top] = b; depth[top] = 0; top++; }
     Vector2 mouse = AnimPanelMouse();
     BOOL hovered = AnimPanelHovered("Rig") && !InputsBlocked();
-    BOOL shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+    BOOL shift = InputKeyDown(IK_MULTIPLE);
     Font font = FontAsset();
     size_t row = 0;
     while (top > 0) {
@@ -308,7 +308,6 @@ void UpdateRigging() {
         if (!anim || index >= anim->skeleton.bonecount) DeselectEditTarget();
     }
     if (RigAutoWeightsRunning()) RigAutoWeightsTick(0.012);
-    if (!InputsBlocked() && IsKeyPressed(KEY_SPACE) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) TimelineTogglePlay();
 }
 
 Panel GenerateRigPanel() {
