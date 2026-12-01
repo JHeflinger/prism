@@ -50,7 +50,6 @@ static BOOL g_gizmos = TRUE;
 static BOOL g_painting = FALSE;
 static vec2 g_last_mouse = { -1, -1 };
 static BOOL g_invert_painting = FALSE;
-static BOOL g_shift_select_rig = FALSE;
 static BOOL g_cancel_gizmo = FALSE;
 static BOOL g_quick_snap = FALSE;
 
@@ -315,10 +314,10 @@ static BOOL RigViewportUpdate(const ViewProjection* vp, const vec2 mouse, BOOL h
     size_t animid = (size_t)-1;
     size_t b = RigPickAnyBone(vp, mouse, BONE_PICK_PX, &animid);
     if (b != (size_t)-1) {
-        PickBone(animid, b, g_shift_select_rig);
+        PickBone(animid, b, InputKeyDown(IK_MULTIPLE));
         return TRUE;
     }
-    if (!g_shift_select_rig) {
+    if (!InputKeyDown(IK_MULTIPLE)) {
         RigClearSelection();
         EditType type;
         size_t index;
@@ -561,9 +560,7 @@ static void DrawViewportPanel(float width, float height) {
         (Rectangle){ 0, 0, g_viewport_target.texture.width, -g_viewport_target.texture.height },
         (Rectangle){ 0, 0, g_viewport_target.texture.width, g_viewport_target.texture.height },
         (Vector2){ 0, 0 }, 0, WHITE);
-    if (g_show_hints && HoveredPanel() && (strcmp(HoveredPanel(), "Viewport") == 0 || strcmp(HoveredPanel(), "Timeline") == 0)) {
-        DrawCurrentBinds(0, 0);
-    }
+    if (g_show_hints) DrawCurrentBinds(0, 0);
     g_viewport_dimensions = (Vector2){ width, height };
     g_viewport_position = UIGetPosition();
     {
@@ -802,7 +799,6 @@ static void UpdateViewportPanel(float width, float height) {
 
     // post
     g_invert_painting = FALSE;
-    g_shift_select_rig = FALSE;
     g_cancel_gizmo = FALSE;
     g_quick_snap = FALSE;
 }
@@ -824,9 +820,7 @@ static void InvertWeightPainting() {
     g_invert_painting = TRUE;
 }
 
-static void ShiftSelect() {
-    g_shift_select_rig = TRUE;
-}
+static void Dummy() { }
 
 static void IncreaseWeightBrush() {
     RigBrush()->radius /= 0.85f;
@@ -864,16 +858,32 @@ static void PastePose() {
     RigPastePose(FALSE);
 }
 
-static BOOL GizmosCondition() {
-    return g_gizmos;
-}
-
 static void CancelGizmo() {
     g_cancel_gizmo = TRUE;
 }
 
 static void SnapGizmo() {
     g_quick_snap = TRUE;
+}
+
+static BOOL ViewportHovered() {
+    return HoveredPanel() && strcmp(HoveredPanel(), "Viewport") == 0;
+}
+
+static BOOL ZFocused() {
+    return g_zfocused || ViewportHovered();
+}
+
+static BOOL RFocused() {
+    return g_rfocused || ViewportHovered();
+}
+
+static BOOL LFocused() {
+    return g_lfocused || ViewportHovered();
+}
+
+static BOOL GizmoActive() {
+    return g_gizmos && g_caps.valid;
 }
 
 Panel GenerateViewportPanel() {
@@ -883,19 +893,19 @@ Panel GenerateViewportPanel() {
     p.update = UpdateViewportPanel;
     g_viewport_target = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());
     InitializeGizmo(&g_gizmo);
-    AddBind("rotate viewport camera", RotateCameraControls, (BindCommand){ IK_PAN_CAMERA, BIND_KEY_DOWN }, (BindCommand){ IK_MOUSERIGHT, BIND_BUTTON_END });
-    AddBind("pan viewport camera", PanCameraControls, (BindCommand){ IK_PAN_CAMERA, BIND_KEY_DOWN }, (BindCommand){ IK_MOUSELEFT, BIND_BUTTON_END });
-    AddBind("yank selected vertex", PanSelectedObject, (BindCommand){ IK_PAN_SELECTED, BIND_KEY_DOWN }, (BindCommand){ IK_MOUSELEFT, BIND_BUTTON_END });
-    AddBind("zoom viewport camera", ZoomCameraControls, (BindCommand){ IK_ZOOM, BIND_KEY_END });
+    AddConditionalBind("rotate viewport camera", RFocused, RotateCameraControls, (BindCommand){ IK_PAN_CAMERA, BIND_KEY_DOWN }, (BindCommand){ IK_MOUSERIGHT, BIND_BUTTON_END });
+    AddConditionalBind("pan viewport camera", LFocused, PanCameraControls, (BindCommand){ IK_PAN_CAMERA, BIND_KEY_DOWN }, (BindCommand){ IK_MOUSELEFT, BIND_BUTTON_END });
+    AddConditionalBind("yank selected vertex", LFocused, PanSelectedObject, (BindCommand){ IK_PAN_SELECTED, BIND_KEY_DOWN }, (BindCommand){ IK_MOUSELEFT, BIND_BUTTON_END });
+    AddConditionalBind("zoom viewport camera", ZFocused, ZoomCameraControls, (BindCommand){ IK_ZOOM, BIND_KEY_END });
 	AddBind("reset viewport camera", ResetViewportCamera, (BindCommand){ IK_RESET_CAMERA, BIND_KEY_PRESSED });
 	AddBind("fit viewport camera to model", FitCamera, (BindCommand){ IK_FIT_CAMERA, BIND_KEY_PRESSED });
     AddBind("toggle input hints", ToggleHints, (BindCommand){ IK_TOGGLE_HINTS, BIND_KEY_PRESSED });
     AddBind("toggle primary camera preview", TogglePreview, (BindCommand){ IK_TOGGLE_PREVIEW, BIND_KEY_PRESSED });
-    AddBind("translate selected mode", SetTranslateMode, (BindCommand){ IK_TRANSLATE_GIZMO, BIND_KEY_PRESSED });
-    AddBind("rotate selected mode", SetRotateMode, (BindCommand){ IK_ROTATE_GIZMO, BIND_KEY_PRESSED });
-    AddBind("scale selected mode", SetScaleMode, (BindCommand){ IK_SCALE_GIZMO, BIND_KEY_PRESSED });
-    AddBind("toggle transform space", ToggleTransformSpace, (BindCommand){ IK_TOGGLE_SPACE, BIND_KEY_PRESSED });
-    AddBind("toggle gizmo snapping", ToggleSnapping, (BindCommand){ IK_TOGGLE_SNAP, BIND_KEY_PRESSED });
+    AddConditionalBind("translate selected mode", GizmoActive, SetTranslateMode, (BindCommand){ IK_TRANSLATE_GIZMO, BIND_KEY_PRESSED });
+    AddConditionalBind("rotate selected mode", GizmoActive, SetRotateMode, (BindCommand){ IK_ROTATE_GIZMO, BIND_KEY_PRESSED });
+    AddConditionalBind("scale selected mode", GizmoActive, SetScaleMode, (BindCommand){ IK_SCALE_GIZMO, BIND_KEY_PRESSED });
+    AddConditionalBind("toggle transform space", GizmoActive, ToggleTransformSpace, (BindCommand){ IK_TOGGLE_SPACE, BIND_KEY_PRESSED });
+    AddConditionalBind("toggle gizmo snapping", GizmoActive, ToggleSnapping, (BindCommand){ IK_TOGGLE_SNAP, BIND_KEY_PRESSED });
     AddBind("toggle gizmos", ToggleGizmos, (BindCommand){ IK_TOGGLE_GIZMOS, BIND_KEY_PRESSED });
     AddBind("snap to X", SnapXAxis, (BindCommand){ IK_ALIGN_X, BIND_KEY_PRESSED });
     AddBind("snap to Y", SnapYAxis, (BindCommand){ IK_ALIGN_Y, BIND_KEY_PRESSED });
@@ -905,6 +915,7 @@ Panel GenerateViewportPanel() {
     AddBind("snap to -Z", SnapNZAxis, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_ALIGN_Z, BIND_KEY_PRESSED });
     AddBind("delete selected", DeleteEditTarget, (BindCommand){ IK_DELETE, BIND_KEY_PRESSED });
     AddBind("play/pause timeline", TimelineTogglePlay, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_PLAY, BIND_KEY_PRESSED });
+    AddBind("hold to select multiple elements", Dummy, (BindCommand){ IK_MULTIPLE, BIND_KEY_END });
     AddConditionalBind("extrude bone", ExtrudeBoneCondition, ExtrudeCurrentBone, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_EXTRUDE, BIND_KEY_PRESSED });
     AddConditionalBind("hold to invert weight painting", WeightPaintCondition, InvertWeightPainting, (BindCommand){ IK_INVERT, BIND_KEY_END });
     AddConditionalBind("increase brush size", WeightPaintCondition, IncreaseWeightBrush, (BindCommand){ IK_INCREASE, BIND_KEY_PRESSED });
@@ -915,8 +926,7 @@ Panel GenerateViewportPanel() {
     AddConditionalBind("reset posed scale", KeyCondition, ResetPoseScale, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_RESET_SCALE, BIND_KEY_PRESSED });
     AddConditionalBind("copy pose", KeyCondition, CopyPose, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_COPY, BIND_KEY_PRESSED });
     AddConditionalBind("paste pose", KeyCondition, PastePose, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_PASTE, BIND_KEY_PRESSED });
-    AddConditionalBind("hold to select multiple bones", RigViewportActive, ShiftSelect, (BindCommand){ IK_MULTIPLE, BIND_KEY_END });
-    AddConditionalBind("cancel gizmo", GizmosCondition, CancelGizmo, (BindCommand){ IK_ESCAPE, BIND_KEY_PRESSED });
-    AddConditionalBind("gizmo quick snap", GizmosCondition, SnapGizmo, (BindCommand){ IK_QUICKSNAP, BIND_KEY_END });
+    AddConditionalBind("cancel gizmo", GizmoActive, CancelGizmo, (BindCommand){ IK_ESCAPE, BIND_KEY_PRESSED });
+    AddConditionalBind("gizmo quick snap", GizmoActive, SnapGizmo, (BindCommand){ IK_QUICKSNAP, BIND_KEY_END });
     return p;
 }

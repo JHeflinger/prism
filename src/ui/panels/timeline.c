@@ -615,7 +615,7 @@ static void DrawDopesheet(MeshAnimation* anim, float top, float width, float hei
             g_pan_last = mouse;
         }
         if (InputButtonPressed(IK_MOUSELEFT) && g_drag == DRAG_NONE) {
-            BOOL shift = InputKeyDown(IK_MULTIPLE); // WARN: select multi
+            BOOL shift = InputKeyDown(IK_MULTIPLE);
             if (mouse.y < rowstop && mouse.x >= x0) {
                 g_drag = DRAG_SCRUB;
             } else if (mouse.x < x0 && mouse.y >= rowstop) {
@@ -659,9 +659,8 @@ static void DrawDopesheet(MeshAnimation* anim, float top, float width, float hei
                 }
             }
         }
-        // keyboard
         if (anim && InputKeyPressed(IK_DELETE)) DeleteSelectedKeys(anim);
-        if (anim && clip && IsKeyPressed(KEY_A) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) { // WARN: yeah idk what this means lmao
+        if (anim && clip && InputKeyPressed(IK_APPEND) && InputKeyDown(IK_LEFT_COMMAND)) {
             g_nsel = 0;
             for (size_t r = 0; r < g_nrows; r++) {
                 size_t bone = g_rows[r];
@@ -779,7 +778,6 @@ Panel GenerateTimelinePanel() {
     p.scrollable = FALSE;
     AddConditionalBind("Zoom timeline", DopeCondition, Dummy, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_SCROLL_DUMMY, BIND_KEY_PRESSED });
     AddConditionalBind("Pan timeline", DopeCondition, Dummy, (BindCommand){ IK_SELECT, BIND_KEY_DOWN }, (BindCommand){ IK_SCROLL_DUMMY, BIND_KEY_PRESSED });
-    AddConditionalBind("Scroll timeline", DopeCondition, Dummy, (BindCommand){ IK_SCROLL_DUMMY, BIND_KEY_END });
     AddConditionalBind("Drag timeline", DopeCondition, Dummy, (BindCommand){ IK_MOUSEMIDDLE, BIND_BUTTON_DOWN }, (BindCommand){ IK_DRAG_DUMMY, BIND_KEY_PRESSED });
     AddConditionalBind("Step timeline back", DopeCondition, TimelineStepBack, (BindCommand){ IK_LEFT, BIND_KEY_PRESSED });
     AddConditionalBind("Step timeline forward", DopeCondition, TimelineStepForward, (BindCommand){ IK_RIGHT, BIND_KEY_PRESSED });
@@ -787,5 +785,6 @@ Panel GenerateTimelinePanel() {
     AddConditionalBind("Previous keyframe", DopeCondition, PreviousKeyframe, (BindCommand){ IK_DOWN, BIND_KEY_PRESSED });
     AddConditionalBind("Timeline start", DopeCondition, HomeFrame, (BindCommand){ IK_HOME, BIND_KEY_PRESSED });
     AddConditionalBind("Timeline end", DopeCondition, EndFrame, (BindCommand){ IK_END, BIND_KEY_PRESSED });
+    AddConditionalBind("Select all keys from bones", DopeCondition, Dummy, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_APPEND, BIND_KEY_PRESSED });
     return p;
 }
