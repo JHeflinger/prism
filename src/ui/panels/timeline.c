@@ -5,6 +5,7 @@
 #include "ui/panels/edit.h"
 #include "ui/shared.h"
 #include <ui/extra.h>
+#include <core/binds.h>
 #include <data/colors.h>
 #include <data/fonts.h>
 #include <data/input.h>
@@ -72,6 +73,7 @@ static size_t g_keys_cap = 0;
 static size_t g_key_start[MAX_BONES + 1];
 static size_t g_key_count[MAX_BONES + 1];
 static CacheKey g_cache = { 0 };
+static BOOL g_dope_hovered = FALSE;
 
 static int CompareFloatAscImpl(const void* a, const void* b) {
     float x = *(const float*)a, y = *(const float*)b;
@@ -591,15 +593,16 @@ static void DrawDopesheet(MeshAnimation* anim, float top, float width, float hei
     BOOL hovered = AnimPanelHovered("Timeline") && !InputsBlocked();
     BOOL inside = mouse.x >= left && mouse.x <= x1 && mouse.y >= top && mouse.y <= bottom;
     if (hovered && inside) {
+        g_dope_hovered = TRUE;
         float wheel = GetMouseWheelMove();
         if (wheel != 0.0f) {
-            if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) {
+            if (InputKeyDown(IK_LEFT_COMMAND)) {
                 float pivot = XToFrame(mouse.x, x0, x1);
                 float scale = wheel > 0 ? 0.85f : 1.0f / 0.85f;
                 g_view_start = pivot - (pivot - g_view_start) * scale;
                 g_view_end = pivot + (g_view_end - pivot) * scale;
                 if (g_view_end - g_view_start < 4.0f) g_view_end = g_view_start + 4.0f;
-            } else if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
+            } else if (InputKeyDown(IK_SELECT)) {
                 float shift = (g_view_end - g_view_start) * 0.1f * (wheel > 0 ? -1.0f : 1.0f);
                 g_view_start += shift;
                 g_view_end += shift;
@@ -607,9 +610,12 @@ static void DrawDopesheet(MeshAnimation* anim, float top, float width, float hei
                 g_scroll -= wheel * 3.0f;
             }
         }
-        if (IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE)) { g_drag = DRAG_PAN; g_pan_last = mouse; }
+        if (IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE)) {
+            g_drag = DRAG_PAN;
+            g_pan_last = mouse;
+        }
         if (InputButtonPressed(IK_MOUSELEFT) && g_drag == DRAG_NONE) {
-            BOOL shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+            BOOL shift = InputKeyDown(IK_MULTIPLE); // WARN: select multi
             if (mouse.y < rowstop && mouse.x >= x0) {
                 g_drag = DRAG_SCRUB;
             } else if (mouse.x < x0 && mouse.y >= rowstop) {
@@ -654,16 +660,8 @@ static void DrawDopesheet(MeshAnimation* anim, float top, float width, float hei
             }
         }
         // keyboard
-        if (IsKeyPressed(KEY_SPACE)) TimelineTogglePlay();
-        if (IsKeyPressed(KEY_LEFT)) TimelineStep(-1.0f);
-        if (IsKeyPressed(KEY_RIGHT)) TimelineStep(1.0f);
-        if (IsKeyPressed(KEY_HOME)) tl->frame = tl->start;
-        if (IsKeyPressed(KEY_END)) tl->frame = tl->end;
-        if (anim && IsKeyPressed(KEY_UP)) { float f; if (KeyNeighbour(anim, tl->frame, 1, &f)) tl->frame = f; }
-        if (anim && IsKeyPressed(KEY_DOWN)) { float f; if (KeyNeighbour(anim, tl->frame, -1, &f)) tl->frame = f; }
-        if (anim && (IsKeyPressed(KEY_DELETE) || IsKeyPressed(KEY_X))) DeleteSelectedKeys(anim);
-        if (anim && IsKeyPressed(KEY_K)) RigKeySelected(KEY_CHANNEL_ALL);
-        if (anim && clip && IsKeyPressed(KEY_A) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) {
+        if (anim && InputKeyPressed(IK_DELETE)) DeleteSelectedKeys(anim);
+        if (anim && clip && IsKeyPressed(KEY_A) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) { // WARN: yeah idk what this means lmao
             g_nsel = 0;
             for (size_t r = 0; r < g_nrows; r++) {
                 size_t bone = g_rows[r];
@@ -678,18 +676,18 @@ static void DrawDopesheet(MeshAnimation* anim, float top, float width, float hei
     switch (g_drag) {
         case DRAG_SCRUB:
             tl->frame = roundf(XToFrame(mouse.x, x0, x1));
-            if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) g_drag = DRAG_NONE;
+            if (!InputButtonDown(IK_MOUSELEFT)) g_drag = DRAG_NONE;
             break;
         case DRAG_KEYS:
             g_drag_delta = XToFrame(mouse.x, x0, x1) - g_drag_origin;
-            if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            if (!InputButtonDown(IK_MOUSELEFT)) {
                 if (anim) MoveSelectedKeys(anim, roundf(g_drag_delta));
                 g_drag = DRAG_NONE;
                 g_drag_delta = 0.0f;
             }
             break;
         case DRAG_BOX:
-            if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            if (!InputButtonDown(IK_MOUSELEFT)) {
                 if (anim && clip) {
                     float fa = XToFrame(fminf(g_box_start.x, mouse.x), x0, x1), fb = XToFrame(fmaxf(g_box_start.x, mouse.x), x0, x1);
                     float ya = fminf(g_box_start.y, mouse.y), yb = fmaxf(g_box_start.y, mouse.y);
@@ -724,6 +722,7 @@ static void DrawDopesheet(MeshAnimation* anim, float top, float width, float hei
 }
 
 static void DrawTimelinePanel(float width, float height) {
+    g_dope_hovered = FALSE;
     MeshAnimation* anim = RigActive();
     float top = DrawControls(anim, width);
     if (anim && anim->skeleton.bonecount > 0 && !CurrentClip(anim) && anim->animations.size == 0) {
@@ -738,11 +737,55 @@ static void CleanTimelinePanel() {
     ReleaseKeyCache();
 }
 
+static void Dummy() {}
+
+static BOOL DopeCondition() {
+    return g_dope_hovered;
+}
+
+static void TimelineStepBack() {
+    TimelineStep(-1.0f);
+}
+
+static void TimelineStepForward() {
+    TimelineStep(1.0f);
+}
+
+static void HomeFrame() {
+    Timeline()->frame = Timeline()->start;
+}
+
+static void EndFrame() {
+    Timeline()->frame = Timeline()->end;
+}
+
+static void NextKeyframe() {
+    float f = 0;
+    MeshAnimation* anim = RigActive();
+    if (anim && KeyNeighbour(anim, Timeline()->frame, 1, &f)) Timeline()->frame = f;
+}
+
+static void PreviousKeyframe() {
+    float f = 0;
+    MeshAnimation* anim = RigActive();
+    if (anim && KeyNeighbour(anim, Timeline()->frame, -1, &f)) Timeline()->frame = f;
+}
+
 Panel GenerateTimelinePanel() {
     Panel p = { 0 };
     SetupPanel(&p, "Timeline");
     p.draw = DrawTimelinePanel;
     p.clean = CleanTimelinePanel;
     p.scrollable = FALSE;
+    AddConditionalBind("Zoom timeline", DopeCondition, Dummy, (BindCommand){ IK_LEFT_COMMAND, BIND_KEY_DOWN }, (BindCommand){ IK_SCROLL_DUMMY, BIND_KEY_PRESSED });
+    AddConditionalBind("Pan timeline", DopeCondition, Dummy, (BindCommand){ IK_SELECT, BIND_KEY_DOWN }, (BindCommand){ IK_SCROLL_DUMMY, BIND_KEY_PRESSED });
+    AddConditionalBind("Scroll timeline", DopeCondition, Dummy, (BindCommand){ IK_SCROLL_DUMMY, BIND_KEY_END });
+    AddConditionalBind("Drag timeline", DopeCondition, Dummy, (BindCommand){ IK_MOUSEMIDDLE, BIND_BUTTON_DOWN }, (BindCommand){ IK_DRAG_DUMMY, BIND_KEY_PRESSED });
+    AddConditionalBind("Step timeline back", DopeCondition, TimelineStepBack, (BindCommand){ IK_LEFT, BIND_KEY_PRESSED });
+    AddConditionalBind("Step timeline forward", DopeCondition, TimelineStepForward, (BindCommand){ IK_RIGHT, BIND_KEY_PRESSED });
+    AddConditionalBind("Next keyframe", DopeCondition, NextKeyframe, (BindCommand){ IK_UP, BIND_KEY_PRESSED });
+    AddConditionalBind("Previous keyframe", DopeCondition, PreviousKeyframe, (BindCommand){ IK_DOWN, BIND_KEY_PRESSED });
+    AddConditionalBind("Timeline start", DopeCondition, HomeFrame, (BindCommand){ IK_HOME, BIND_KEY_PRESSED });
+    AddConditionalBind("Timeline end", DopeCondition, EndFrame, (BindCommand){ IK_END, BIND_KEY_PRESSED });
     return p;
 }

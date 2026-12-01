@@ -561,7 +561,7 @@ static void DrawViewportPanel(float width, float height) {
         (Rectangle){ 0, 0, g_viewport_target.texture.width, -g_viewport_target.texture.height },
         (Rectangle){ 0, 0, g_viewport_target.texture.width, g_viewport_target.texture.height },
         (Vector2){ 0, 0 }, 0, WHITE);
-    if (g_show_hints && HoveredPanel() && strcmp(HoveredPanel(), "Viewport") == 0) {
+    if (g_show_hints && HoveredPanel() && (strcmp(HoveredPanel(), "Viewport") == 0 || strcmp(HoveredPanel(), "Timeline") == 0)) {
         DrawCurrentBinds(0, 0);
     }
     g_viewport_dimensions = (Vector2){ width, height };
