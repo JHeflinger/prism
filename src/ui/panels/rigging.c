@@ -125,32 +125,44 @@ static void DrawRigPanel(float width, float height) {
         UIDrawText("No Selected Object");
         return;
     }
-    UIDrawText("Object: %s", *MeshNameReference(meshid));
     if (!anim) {
         UIMoveCursor(0, 5);
         if (Button("Create Rig", width - 20) && RigCreateForMesh(meshid)) RigSetMode(RIG_MODE_EDIT);
         return;
     }
-    UIDrawSubtleText("%zu bones  |  %zu clips  |  %u IK", anim->skeleton.bonecount, anim->animations.size, anim->numik);
-    if (!RigSkinsValid(RigActiveAnimation())) UIDrawSubtleText("warning: skin data does not match the vertices (was the mesh edited?)");
+    UIDividerLabeled(width, "General");
     UIMoveCursor(0, 5);
     DrawModeRow(width);
-    if (!RigViewportActive()) UIDrawSubtleText("bones show in the animation select mode (Shift+A)");
+    UIMoveCursor(0, 5);
+    UIColumnHeader("Object", LEFT_COLUMN_WIDTH);
+    DrawRectangle(UIGetCursor().x, UIGetCursor().y, sbox, 20, (Color){ 0, 0, 0, 245 });
+    UIDrawText("%s", *MeshNameReference(meshid));
+    UIColumnHeader("Bones", LEFT_COLUMN_WIDTH);
+    DrawRectangle(UIGetCursor().x, UIGetCursor().y, sbox, 20, (Color){ 0, 0, 0, 245 });
+    UIDrawText("%zu", anim->skeleton.bonecount);
+    UIColumnHeader("Clips", LEFT_COLUMN_WIDTH);
+    DrawRectangle(UIGetCursor().x, UIGetCursor().y, sbox, 20, (Color){ 0, 0, 0, 245 });
+    UIDrawText("%zu", anim->animations.size);
+    UIColumnHeader("IK", LEFT_COLUMN_WIDTH);
+    DrawRectangle(UIGetCursor().x, UIGetCursor().y, sbox, 20, (Color){ 0, 0, 0, 245 });
+    UIDrawText("%u", anim->numik);
+    if (!RigSkinsValid(RigActiveAnimation())) UIDrawSubtleText("warning: skin data does not match the vertices (was the mesh edited?)");
     UIColumnHeader("Enable Rig", LEFT_COLUMN_WIDTH);
     UICheckbox(&(anim->enable));
     UIColumnHeader("Follow Timeline", LEFT_COLUMN_WIDTH);
     if (UICheckbox(&(anim->synced))) anim->dirty = TRUE;
 
     // bones
-    UIMoveCursor(0, 8);
-    UIDividerLabeled(width, "Bones");
-    UIMoveCursor(0, 5);
-    DrawBoneTree(anim, width);
-    UIMoveCursor(0, 5);
     size_t active = RigActiveBone();
     BOOL a = FALSE, b = FALSE;
     RigMode mode = RigGetMode();
     if (mode == RIG_MODE_EDIT) {
+        UIMoveCursor(0, 8);
+        UIDividerLabeled(width, "Bone Controls");
+        UIMoveCursor(0, 5);
+        UIColumnHeader("Gizmo Pivot", LEFT_COLUMN_WIDTH);
+        UIDropdownMenu(sbox, EDIT_HANDLE_COUNT, (char**)RigEditHandleLabels(), DropdownEditHandle, NULL);
+        UIMoveCursor(0, 10);
         HalfButtons(width, "Add Bone", "Extrude Child", &a, &b);
         if (a) {
             vec3 head, tail;
@@ -175,13 +187,13 @@ static void DrawRigPanel(float width, float height) {
         HalfButtons(width, "Delete Bone", "Select All", &a, &b);
         if (a && active != (size_t)-1) RigDeleteBone(active);
         if (b) RigSelectAll();
-        HalfButtons(width, "Symmetrize +X > -X", "Symmetrize -X > +X", &a, &b);
+        HalfButtons(width, "Symmetrize +x to -x", "Symmetrize -x to +x", &a, &b);
         if (a) loginfo("Symmetrized %zu bones", RigSymmetrize(MIRROR_POSITIVE_TO_NEGATIVE));
         if (b) loginfo("Symmetrized %zu bones", RigSymmetrize(MIRROR_NEGATIVE_TO_POSITIVE));
-        UIColumnHeader("Gizmo Moves", LEFT_COLUMN_WIDTH);
-        UIDropdownMenu(sbox, EDIT_HANDLE_COUNT, (char**)RigEditHandleLabels(), DropdownEditHandle, NULL);
-        UIDrawSubtleText("bones are named .L/.R (or Left/Right) to be mirrored");
     } else if (mode == RIG_MODE_POSE) {
+        UIMoveCursor(0, 8);
+        UIDividerLabeled(width, "Bone Controls");
+        UIMoveCursor(0, 5);
         HalfButtons(width, "Key Selected (K)", "Select All", &a, &b);
         if (a) RigKeySelected(KEY_CHANNEL_ALL);
         if (b) RigSelectAll();
@@ -215,12 +227,6 @@ static void DrawRigPanel(float width, float height) {
     } else {
         UIColumnHeader("Method", LEFT_COLUMN_WIDTH);
         UIDropdownMenu(sbox, AUTOWEIGHT_COUNT, (char**)AutoWeightLabels(), DropdownAutoWeight, NULL);
-        HalfButtons(width, "Auto Weights", "Selected Bones", &a, &b);
-        if (a) RigAutoWeightsBegin(g_method, FALSE);
-        if (b) RigAutoWeightsBegin(g_method, TRUE);
-        HalfButtons(width, "Normalize", "Clean", &a, &b);
-        if (a) RigNormalizeWeights();
-        if (b) RigCleanWeights(g_clean_threshold);
         UIColumnHeader("Clean Below", LEFT_COLUMN_WIDTH);
         UIDragFloat(&g_clean_threshold, 0.0f, 0.5f, 0.005f, sbox);
         UIColumnHeader("Smooth Passes", LEFT_COLUMN_WIDTH);
@@ -229,10 +235,17 @@ static void DrawRigPanel(float width, float height) {
         UIDragFloat(&g_smooth_factor, 0.0f, 1.0f, 0.01f, sbox);
         UIColumnHeader("Selected Only", LEFT_COLUMN_WIDTH);
         UICheckbox(&g_smooth_selected);
-        if (Button("Smooth Weights", width - 20)) RigSmoothWeights(g_smooth_selected, g_smooth_iterations, g_smooth_factor);
-        HalfButtons(width, "Mirror +X > -X", "Mirror -X > +X", &a, &b);
+        UIMoveCursor(0, 5);
+        HalfButtons(width, "Auto Weights", "Selected Bones", &a, &b);
+        if (a) RigAutoWeightsBegin(g_method, FALSE);
+        if (b) RigAutoWeightsBegin(g_method, TRUE);
+        HalfButtons(width, "Normalize", "Clean", &a, &b);
+        if (a) RigNormalizeWeights();
+        if (b) RigCleanWeights(g_clean_threshold);
+        HalfButtons(width, "Mirror +x to -x", "Mirror -x to +x", &a, &b);
         if (a) RigMirrorWeights(MIRROR_POSITIVE_TO_NEGATIVE);
         if (b) RigMirrorWeights(MIRROR_NEGATIVE_TO_POSITIVE);
+        if (Button("Smooth Weights", width - 20)) RigSmoothWeights(g_smooth_selected, g_smooth_iterations, g_smooth_factor);
     }
     if (mode == RIG_MODE_WEIGHTS) {
         WeightBrush* brush = RigBrush();
@@ -251,7 +264,6 @@ static void DrawRigPanel(float width, float height) {
         }
         UIColumnHeader("Front Faces Only", LEFT_COLUMN_WIDTH);
         UICheckbox(&(brush->frontonly));
-        UIDrawSubtleText(active == (size_t)-1 ? "select a bone to paint its weights" : "LMB paint, Ctrl inverts, [ ] radius, Alt+click picks a bone");
     }
 
     // ik overview
@@ -274,6 +286,11 @@ static void DrawRigPanel(float width, float height) {
             if (Button("Edit", 60) && ik->bone < anim->skeleton.bonecount) SelectBoneFromUI(ik->bone, FALSE);
         }
     }
+
+    // bone tree
+    UIDividerLabeled(width, "Tree");
+    UIMoveCursor(0, 5);
+    DrawBoneTree(anim, width);
 
     UIMoveCursor(0, 15);
     if (Button("Delete Rig", width - 20)) {
