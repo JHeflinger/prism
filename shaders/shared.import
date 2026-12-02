@@ -23,6 +23,7 @@ export Definitions {
     #define DEBUG_SSS_COST 5
     #define DEBUG_VARIANCE 6
     #define DEBUG_UVS 7
+    #define DEBUG_TRANSPORT_VARIANCE 8
     #define FLTMAX 3.402823466e+38
     #define LAMBERTIAN_MODEL 2
     #define MIRROR_MODEL 5
@@ -299,6 +300,7 @@ export HitDef {
 
 export VarianceSuite {
     #define VARIANCE_NOISE_FLOOR 0.01
+    #define TRANSPORT_VARIANCE_RADIUS 2
 
     float variance_luminance(vec3 c) {
         return 0.2126*c.x + 0.7152*c.y + 0.0722*c.z;
@@ -316,6 +318,24 @@ export VarianceSuite {
         variance = v;
         noise = sqrt(v) / (abs(mean) + VARIANCE_NOISE_FLOOR);
         return true;
+    }
+
+    float transport_variance(int x, int y) {
+        float mean = 0;
+        float count = 0;
+        float curr = 0;
+        for (int i = x - TRANSPORT_VARIANCE_RADIUS; i < x + TRANSPORT_VARIANCE_RADIUS; i++) {
+            for (int j = y - TRANSPORT_VARIANCE_RADIUS; j < y + TRANSPORT_VARIANCE_RADIUS; j++) {
+                if (i == x && j == y) {
+                    curr = variance_luminance(vec3(imageLoad(hdrImage, ivec2(i, j)) / float(max(ubo.samples, 1u))));
+                } else if (i < int(ubo.width) && i >= 0 && j < int(ubo.height) && j >= 0) {
+                    mean += variance_luminance(vec3(imageLoad(hdrImage, ivec2(i, j)) / float(max(ubo.samples, 1u))));
+                    count += 1.0;
+                }
+            }
+        }
+        mean /= count;
+        return (curr - mean) * (curr - mean);
     }
 }
 

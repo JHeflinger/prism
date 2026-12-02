@@ -37,7 +37,7 @@ static BOOL DenoiseActive() {
 }
 
 static BOOL PathTraceDebug(DebugConfig debug) {
-    return debug == DEBUG_BOUNCES || debug == DEBUG_SSS_PATH || debug == DEBUG_SSS_COST || debug == DEBUG_VARIANCE;
+    return debug == DEBUG_BOUNCES || debug == DEBUG_SSS_PATH || debug == DEBUG_SSS_COST || debug == DEBUG_VARIANCE || debug == DEBUG_TRANSPORT_VARIANCE;
 }
 
 static uint32_t DenoisePasses() {
@@ -555,8 +555,8 @@ void VUPDT_UniformBuffers(UBOArray* ubos) {
     static DebugConfig old_debug = DEBUG_NONE;
     DebugConfig debug = RendererCamera()->config.debug;
     if (debug != old_debug) {
-        BOOL passive = (old_debug == DEBUG_NONE || old_debug == DEBUG_VARIANCE) &&
-            (debug == DEBUG_NONE || debug == DEBUG_VARIANCE) &&
+        BOOL passive = (old_debug == DEBUG_NONE || old_debug == DEBUG_VARIANCE || old_debug == DEBUG_TRANSPORT_VARIANCE) &&
+            (debug == DEBUG_NONE || debug == DEBUG_VARIANCE || debug == DEBUG_TRANSPORT_VARIANCE) &&
             (RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG);
         if (!passive) RendererCamera()->config.reset = TRUE;
         old_debug = debug;

@@ -564,7 +564,8 @@ typedef enum {
     DEBUG_SSS_PATH = 4,
     DEBUG_SSS_COST = 5,
     DEBUG_VARIANCE = 6,
-    DEBUG_UVS = 7
+    DEBUG_UVS = 7,
+    DEBUG_TRANSPORT_VARIANCE = 8
 } DebugConfig;
 
 typedef struct {
