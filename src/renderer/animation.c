@@ -591,6 +591,64 @@ static int CompareFloat(const void* a, const void* b) {
     return x < y ? -1 : (x > y ? 1 : 0);
 }
 
+static void AddUniqueTick(float* times, size_t* n, size_t cap, float t) {
+    for (size_t i = 0; i < *n; i++) if (fabsf(times[i] - t) < KEY_TIME_EPSILON) return;
+    if (*n < cap) times[(*n)++] = t;
+}
+
+static int CompareTicks(const void* a, const void* b) {
+    float x = *(const float*)a, y = *(const float*)b;
+    return x < y ? -1 : (x > y ? 1 : 0);
+}
+
+static void BakeImportedChannel(const Bone* bone, Animation* clip) {
+    BoneChannel* ch = FindChannel(clip, bone->name);
+    if (ch && ch->positions.size > 1 && ch->rotations.size > 1 && ch->scales.size > 1) return; // already independent
+    size_t cap = 2 + (ch ? ch->positions.size + ch->rotations.size + ch->scales.size : 0);
+    float* times = EZ_ALLOC(cap, sizeof(float));
+    size_t n = 0;
+    if (ch) {
+        for (size_t i = 0; i < ch->positions.size; i++) AddUniqueTick(times, &n, cap, ch->positions.data[i].time);
+        for (size_t i = 0; i < ch->rotations.size; i++) AddUniqueTick(times, &n, cap, ch->rotations.data[i].time);
+        for (size_t i = 0; i < ch->scales.size; i++) AddUniqueTick(times, &n, cap, ch->scales.data[i].time);
+    }
+    AddUniqueTick(times, &n, cap, 0.0f);
+    if (n < 2) AddUniqueTick(times, &n, cap, clip->duration > KEY_TIME_EPSILON ? clip->duration : 1.0f);
+    qsort(times, n, sizeof(float), CompareTicks);
+    ARRLIST_Vec3Key positions = { 0 }, scales = { 0 };
+    ARRLIST_QuatKey rotations = { 0 };
+    versor prev = { 0, 0, 0, 1 };
+    for (size_t i = 0; i < n; i++) {
+        mat4 local, rot;
+        if (ch) SampleImported(bone, ch, times[i], local);
+        else M4Copy(local, bone->localbind);
+        vec4 t;
+        vec3 scl;
+        glm_decompose(local, t, rot, scl);
+        versor q;
+        glm_mat4_quat(rot, q);
+        if (i > 0 && glm_quat_dot(prev, q) < 0.0f) glm_vec4_negate(q);
+        glm_quat_copy(q, prev);
+        Vec3Key pk = { times[i], { t[0], t[1], t[2] }, KEY_INTERP_LINEAR };
+        Vec3Key sk = { times[i], { scl[0], scl[1], scl[2] }, KEY_INTERP_LINEAR };
+        QuatKey rk = { 0 };
+        rk.time = times[i];
+        rk.value[0] = q[0]; rk.value[1] = q[1]; rk.value[2] = q[2]; rk.value[3] = q[3];
+        rk.interp = KEY_INTERP_LINEAR;
+        ARRLIST_Vec3Key_add(&positions, pk);
+        ARRLIST_Vec3Key_add(&scales, sk);
+        ARRLIST_QuatKey_add(&rotations, rk);
+    }
+    EZ_FREE(times);
+    if (!ch) ch = ClipChannel(clip, bone->name, TRUE);
+    ARRLIST_Vec3Key_clear(&(ch->positions));
+    ARRLIST_QuatKey_clear(&(ch->rotations));
+    ARRLIST_Vec3Key_clear(&(ch->scales));
+    ch->positions = positions;
+    ch->rotations = rotations;
+    ch->scales = scales;
+}
+
 void PoseIdentity(BonePose* pose) {
     memset(pose, 0, sizeof(BonePose));
     pose->rotation[3] = 1.0f;
@@ -703,6 +761,36 @@ BOOL SkeletonIsDescendant(const Skeleton* skeleton, size_t bone, size_t ancestor
         cur = ValidParent(skeleton, cur) ? skeleton->bones[cur].parent : (size_t)-1;
     }
     return FALSE;
+}
+
+BOOL SkeletonRebaseRestToBind(Skeleton* skeleton, Animation* clips, size_t nclips) {
+    size_t count = skeleton->bonecount > MAX_BONES ? MAX_BONES : skeleton->bonecount;
+    static mat4 bindlocal[MAX_BONES];
+    float worst = 0.0f;
+    for (size_t b = 0; b < count; b++) {
+        mat4 inv, bind, local, cur;
+        M4Copy(inv, skeleton->bones[b].inversebind);
+        glm_mat4_inv(inv, bind);
+        size_t p = skeleton->bones[b].parent;
+        if (p < count && p != b) {
+            mat4 pinv;
+            M4Copy(pinv, skeleton->bones[p].inversebind);
+            glm_mat4_mul(pinv, bind, local);
+        } else {
+            M4Copy(local, bind);
+        }
+        M4Copy(bindlocal[b], local);
+        M4Copy(cur, skeleton->bones[b].localbind);
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) worst = fmaxf(worst, fabsf(cur[i][j] - local[i][j]));
+    }
+    if (worst < 1e-4f) return FALSE;
+    for (size_t c = 0; c < nclips; c++) {
+        if (clips[c].mode == ANIMATION_AUTHORED) continue;
+        for (size_t b = 0; b < count; b++) BakeImportedChannel(&(skeleton->bones[b]), &(clips[c]));
+    }
+    for (size_t b = 0; b < count; b++) M4Copy(skeleton->bones[b].localbind, bindlocal[b]);
+    KeysChanged();
+    return TRUE;
 }
 
 void SkeletonRestGlobals(const Skeleton* skeleton, mat4* out) {

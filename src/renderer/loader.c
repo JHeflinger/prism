@@ -2029,6 +2029,8 @@ BOOL LoadFBX(const char* filepath) {
         }, ez_strip_filename(filepath));
         size_t num_anims = 0;
         Animation* anims = LoadFBXAnimations(scene, &num_anims);
+        if (num_anims > 0 && SkeletonRebaseRestToBind(&skeleton, anims, num_anims))
+            loginfo("\"%s\" was saved in a pose other than its bind pose - its rest pose now matches the mesh", filepath);
         for (size_t i = 0; i < num_anims; i++) SubmitAnimation(NumMeshes() - 1, skeleton, anims[i]);
         EZ_FREE(anims);
         if (num_anims > 0) {

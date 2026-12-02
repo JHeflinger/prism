@@ -40,6 +40,8 @@ void SkeletonFinalize(Skeleton* skeleton);
 
 size_t SkeletonOrder(const Skeleton* skeleton, size_t* order);
 
+BOOL SkeletonRebaseRestToBind(Skeleton* skeleton, Animation* clips, size_t nclips);
+
 void SkeletonRestGlobals(const Skeleton* skeleton, mat4* out);
 
 BOOL SkeletonIsDescendant(const Skeleton* skeleton, size_t bone, size_t ancestor);
