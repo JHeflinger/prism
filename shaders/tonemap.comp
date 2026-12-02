@@ -43,6 +43,9 @@ void main() {
         vec3 heat = measured ? noise_heat(noise) : vec3(1.0, 0.0, 0.0);
         if (!inside) heat = vec3(0.0);
         imageStore(outputImage, ivec2(rx, ry), vec4(heat / ubo.swap, 1.0));
+    } else if (ubo.debugmode == DEBUG_TRANSPORT_VARIANCE) {
+        vec3 heat = noise_heat(transport_variance(rx, ry));
+        imageStore(outputImage, ivec2(rx, ry), vec4(heat / ubo.swap, 1.0));
     } else {
         vec3 hdr_color = ubo.denoise != 0u ?
             imageLoad(denoiseImageA, ivec2(rx, ry)).rgb :
