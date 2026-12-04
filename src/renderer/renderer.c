@@ -4,7 +4,6 @@
 #include "renderer/vulkan/vclean.h"
 #include "renderer/vulkan/vinit.h"
 #include "renderer/animation.h"
-#include "renderer/processor.h"
 #include "renderer/geometry.h"
 #include "renderer/simulator.h"
 #include "renderer/overlay.h"

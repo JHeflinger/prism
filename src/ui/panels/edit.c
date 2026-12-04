@@ -236,13 +236,11 @@ static BOOL UIActionButton(const char* label) {
 
 static void DrawMeshOperations(size_t mesh, MeshDescriptor* md, float width) {
     float sboxwidth = width - 20 - LEFT_COLUMN_WIDTH;
-    float half = (width - 30) / 2.0f;
     BOOL editable = MeshIsolated(mesh);
     UIMoveCursor(0, 15);
     UIDividerLabeled(width, "Shading");
     UIMoveCursor(0, 5);
     if (!editable) DisableUI();
-    Vector2 row = UIGetCursor();
     if (UIButton("Shade Smooth", width - 20)) MeshSmoothNormals(mesh, 180.0f);
     if (UIButton("Shade Flat", width - 20)) MeshFlatNormals(mesh);
     if (UIActionButton("Smooth By Angle")) MeshSmoothNormals(mesh, g_smooth_angle);

@@ -589,53 +589,12 @@ static void ClearSoftScene() {
     ClearScene(FALSE);
 }
 
-static void recursiveballs() {
-    ClearScene(FALSE);
-    SurfaceMaterial base = *MaterialReference(0);
-    base.specular[0] = base.specular[1] = base.specular[2] = 0.5f;
-    SurfaceMaterial red = base, green = base, blue = base;
-    glm_vec3_copy((vec3){ 1.0f, 0.0f, 0.0f }, red.diffuse);
-    glm_vec3_copy((vec3){ 0.0f, 1.0f, 0.0f }, green.diffuse);
-    glm_vec3_copy((vec3){ 0.0f, 0.0f, 1.0f }, blue.diffuse);
-    MaterialID levels[] = {
-        SubmitNamedMaterial(red, "red"),
-        SubmitNamedMaterial(green, "green"),
-        SubmitNamedMaterial(blue, "blue"),
-    };
-    inline size_t load() {
-        LoadOBJ("/home/jason/Downloads/sphere/sphere.obj");
-        return NumMeshes() - 1;
-    }
-    void recurse(int iter, int depth, float r, size_t core, float s) {
-        if (iter == 0) return;
-        Vector3 xy[] = {{-1,0,0}, {1,0,0}, {0,-1,0}, {0,1,0}, {0,0,-1}, {0,0,1}};
-        for (int i = 0; i < 6; i++) {
-            size_t next = load(); // may move the mesh array: no MeshDescriptor* survives this line
-            MeshDescriptor* c = MeshReference(core);
-            MeshDescriptor* n = MeshReference(next);
-            n->translate[0] = c->translate[0] + (xy[i].x * 3.0f * r / 2.0f);
-            n->translate[1] = c->translate[1] + (xy[i].y * 3.0f * r / 2.0f);
-            n->translate[2] = c->translate[2] + (xy[i].z * 3.0f * r / 2.0f);
-            n->scale[0] = n->scale[1] = n->scale[2] = s / 2.0f;
-            for (TriangleID t = n->tstart; t <= n->tend; t++)
-                TriangleReference(t)->material = levels[depth % 3] + 1;
-            UpdateObjectTransform(next);
-            recurse(iter - 1, depth + 1, r / 2.0f, next, s / 2.0f);
-        }
-    }
-    size_t root = load();
-    MeshDescriptor* n = MeshReference(root);
-    for (TriangleID t = n->tstart; t <= n->tend; t++)
-        TriangleReference(t)->material = 1;
-    recurse(2, 0, 10.0f, root, 1.0f);
-}
-
 void DevInitialize() {
     AddBind("set triangles to default material", ChangeAllToDefault,
         (BindCommand){ IK_DEV, BIND_KEY_DOWN },
         (BindCommand){ IK_L_OVERRIDE, BIND_KEY_DOWN },
         (BindCommand){ IK_B_OVERRIDE, BIND_KEY_PRESSED });
-    AddBind("run test suite", recursiveballs,
+    AddBind("run test suite", StartTestSuite,
         (BindCommand){ IK_DEV, BIND_KEY_DOWN },
         (BindCommand){ IK_L_OVERRIDE, BIND_KEY_DOWN },
         (BindCommand){ IK_A_OVERRIDE, BIND_KEY_PRESSED });
