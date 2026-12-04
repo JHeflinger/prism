@@ -1,7 +1,7 @@
 #include "rstructs.h"
 #include <easyhash.h>
 
-static uint64_t hash_edge(Edge edge) {
+uint64_t HashEdge(Edge edge) {
     return ez_hash_uint64_t(((uint64_t)edge.a << 32) | edge.b);
 }
 
@@ -21,7 +21,8 @@ IMPL_ARR_ARRLIST(vec4);
 IMPL_ARR_ARRLIST(vec3);
 IMPL_ARR_ARRLIST(vec2);
 IMPL_HASHMAP(VertexID, BOOL, Locks, ez_hash_uint32_t);
-IMPL_HASHMAP(Edge, EdgeMeta, EdgeGlue, hash_edge);
+IMPL_HASHMAP(Edge, EdgeMeta, EdgeGlue, HashEdge);
+IMPL_HASHMAP(Edge, uint32_t, EdgeIndex, HashEdge);
 IMPL_ARR_ARRLIST(mat4);
 IMPL_ARRLIST(MeshDescriptor);
 IMPL_ARRLIST(Skeleton);

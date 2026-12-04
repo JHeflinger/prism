@@ -3,8 +3,6 @@
 
 #include "renderer/rstructs.h"
 
-#define SQRT_2PI 2.50662827463f
-
 #define SETVEC3(v, x, y, z) {v[0] = x; v[1] = y; v[2] = z;}
 #define CLAMP(x, min, max) ((x) < (min) ? (min) : ((x) > (max) ? (max) : (x)))
 #define MIN(x, y) (x < y ? x : y)
@@ -63,12 +61,21 @@ uint32_t RandomU32(LittleRNG* r);
 
 float RandomFloat(LittleRNG* r);
 
-float RandomCallback(void* st);
-
 void Jacobi3(double a[3][3], double evals[3], double v[3][3]);
 
 void Cholesky3(const double c[3][3], mat3 L);
 
 Vector2 V2(const vec2 v);
+
+// lives in its own translation unit on purpose - callers can't inline it and assume 16 byte alignment on arraylist backed matrices
+void BlobCopy(void* dst, const void* src, size_t size);
+
+void M4Copy(void* dst, const void* src);
+
+void M4Head(const mat4 m, vec3 out);
+
+float SignedAngle(const vec3 a, const vec3 b, const vec3 axis);
+
+int CompareFloatAsc(const void* a, const void* b);
 
 #endif

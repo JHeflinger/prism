@@ -3,7 +3,7 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-void GetVertex(size_t index, vec3 out);
+// raw geometry buffers: vertices, normals, uvs and triangles
 
 float* VertexReference(VertexID vertex);
 

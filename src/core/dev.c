@@ -53,61 +53,36 @@ static void ChangeAllToDefault() {
     UpdateTriangles();
 }
 
-static void ChangeToWax() {
+// turns the default material into a subsurface preset - each vec3 is diffuse, specular, absorbtion, scattering
+static void ApplySubsurfacePreset(vec3 diffuse, vec3 specular, vec3 absorbtion, vec3 scattering, float anisotropy, float subsurface, float shiny) {
     SurfaceMaterial* m = MaterialReference(0);
     SETVEC3(m->emission, 0, 0, 0);
     SETVEC3(m->ambient, 0, 0, 0);
-    SETVEC3(m->diffuse, 0, 0, 0);
-    SETVEC3(m->specular, 0, 0, 0);
-    SETVEC3(m->absorbtion, 0.5, 1.5, 4.0);
+    glm_vec3_copy(diffuse, m->diffuse);
+    glm_vec3_copy(specular, m->specular);
+    glm_vec3_copy(absorbtion, m->absorbtion);
     SETVEC3(m->dispersion, 0, 0, 0);
-    SETVEC3(m->scattering, 50, 45, 45);
-    m->anisotropy = 0;
+    glm_vec3_copy(scattering, m->scattering);
+    m->anisotropy = anisotropy;
     m->scale = 1.0f;
-    m->subsurface = 1.0f;
+    m->subsurface = subsurface;
     m->ior = 1.0f;
-    m->shiny = 20.0f;
+    m->shiny = shiny;
     m->model = SUBSURFACE_MODEL;
     UpdateMaterials();
     ResetAccumulation();
+}
+
+static void ChangeToWax() {
+    ApplySubsurfacePreset((vec3){ 0, 0, 0 }, (vec3){ 0, 0, 0 }, (vec3){ 0.5f, 1.5f, 4.0f }, (vec3){ 50, 45, 45 }, 0.0f, 1.0f, 20.0f);
 }
 
 static void ChangeToFlesh() {
-    SurfaceMaterial* m = MaterialReference(0);
-    SETVEC3(m->emission, 0, 0, 0);
-    SETVEC3(m->ambient, 0, 0, 0);
-    SETVEC3(m->diffuse, 0.9, 0.55, 0.32);
-    SETVEC3(m->specular, 0, 0, 0);
-    SETVEC3(m->absorbtion, 0.25, 3.0, 6.0);
-    SETVEC3(m->dispersion, 0, 0, 0);
-    SETVEC3(m->scattering, 25, 45, 60);
-    m->anisotropy = 0.2;
-    m->scale = 1.0f;
-    m->subsurface = 0.7f;
-    m->ior = 1.0f;
-    m->shiny = 20.0f;
-    m->model = SUBSURFACE_MODEL;
-    UpdateMaterials();
-    ResetAccumulation();
+    ApplySubsurfacePreset((vec3){ 0.9f, 0.55f, 0.32f }, (vec3){ 0, 0, 0 }, (vec3){ 0.25f, 3.0f, 6.0f }, (vec3){ 25, 45, 60 }, 0.2f, 0.7f, 20.0f);
 }
 
 static void ChangeToJade() {
-    SurfaceMaterial* m = MaterialReference(0);
-    SETVEC3(m->emission, 0, 0, 0);
-    SETVEC3(m->ambient, 0, 0, 0);
-    SETVEC3(m->diffuse, 0.05, 0.15, 0.08);
-    SETVEC3(m->specular, 0.9, 0.9, 0.9);
-    SETVEC3(m->absorbtion, 3.0, 0.4, 2.0);
-    SETVEC3(m->dispersion, 0, 0, 0);
-    SETVEC3(m->scattering, 40, 40, 40);
-    m->anisotropy = 0.3;
-    m->scale = 1.0f;
-    m->subsurface = 0.9f;
-    m->ior = 1.0f;
-    m->shiny = 300.0f;
-    m->model = SUBSURFACE_MODEL;
-    UpdateMaterials();
-    ResetAccumulation();
+    ApplySubsurfacePreset((vec3){ 0.05f, 0.15f, 0.08f }, (vec3){ 0.9f, 0.9f, 0.9f }, (vec3){ 3.0f, 0.4f, 2.0f }, (vec3){ 40, 40, 40 }, 0.3f, 0.9f, 300.0f);
 }
 
 static void CreateBoxLight(float x, float y, float z) {
@@ -178,18 +153,6 @@ static void CreateBoxLight(float x, float y, float z) {
         FALSE, vertex_base, NumVertices() - 1, triangle_base, NumTriangles() - 1, 0, (uint32_t)-1,
         (uint32_t)NumSplats(), (uint32_t)NumSplats() - 1, { 0 }, INLINEV3(extent), { 0 }, { 0 },
         { 1.0f, 1.0f, 1.0f }, GLM_MAT4_IDENTITY_INIT, TEXFILTER_BILINEAR, FALSE, 1 }, "Cube Light");
-}
-
-static void ResetCamera() {
-    SimpleCamera camera = RendererCamera()->core;
-    SETVEC3(camera.position, 0.0f, 2.133f, 2.11f);
-    SETVEC3(camera.look, 0.0f, 0.0f, 0.0f);
-    SETVEC3(camera.up, 0.0f, 1.0f, 0.0f);
-    camera.fov = 90.0f;
-    camera.orthosize = 4.0f;
-    camera.aperature = 0.0f;
-    camera.focus = 0.0f;
-    RendererCamera()->core = camera;
 }
 
 static void SetVoidCamera() {

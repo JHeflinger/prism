@@ -20,17 +20,12 @@
 #include <nfd.h>
 
 #define MAX_MTLLIB_PATH_SIZE 1024
-#define MAX_OBJ_PATH_SIZE 1024
-#define MAX_XML_PATH_SIZE 1024
 #define MAX_OBJ_LINE_SIZE 2048
 #define MAX_OBJ_ARG_SIZE 32
 #define MAX_OBJ_NUM_ARGS 64
 #define MAX_MTL_LINE_SIZE 2048
 #define MAX_MTL_ARG_SIZE 32
 #define MAX_MTL_NUM_ARGS 64
-#define MAX_XML_LINE_SIZE 2048
-#define MAX_XML_ARG_SIZE 32
-#define MAX_XML_NUM_ARGS 64
 #define MAX_PLY_HEADER_LINE 512
 #define MAX_PLY_PROPERTIES 128
 #define MAX_PLY_PROPERTY_NAME 64
@@ -64,6 +59,11 @@
     (map).entries = PrismReadElements(s, _cap, sizeof(*((map).entries))); \
     (map).capacity = (map).entries ? _cap : 0; \
     if ((map).capacity == 0) { (map).size = 0; (map).tombstones = 0; } }
+
+// files written before lights had a size carry whatever padding was in that slot - only keep sane values
+static void SanitizeLightSize(SceneLight* light) {
+    if (!(light->size >= 0.0f && light->size < 1e9f)) light->size = 0.0f;
+}
 
 DECLARE_HASHMAP(size_t, size_t, Index);
 IMPL_HASHMAP(size_t, size_t, Index, ez_hash_size_t);
@@ -136,12 +136,6 @@ typedef struct {
     ARRLIST_UseMaterialMarker markers;
     const char* filepath;
 } StateOBJ;
-
-typedef struct {
-    const char* filepath;
-    VertexID vstart;
-    ARRLIST_Animation animations;
-} StateFBX;
 
 typedef struct {
     FILE* file;
@@ -402,6 +396,26 @@ static BOOL ParseTriplet(const char* str, int64_t* a, int64_t* b, int64_t* c, si
     return success;
 }
 
+// parses exactly count float arguments after the header into out
+static BOOL ParseFloatArgs(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, size_t count, const char* label, float* out) {
+    if (numargs != count + 1) {
+        logerror("Cannot parse a %s without exactly %d argument%s - detected %d instead", label, (int)count, count == 1 ? "" : "s", (int)numargs - 1);
+        return FALSE;
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (!ez_parse_float(lineargs[i + 1], &(out[i]))) {
+            logerror("Invalid %s - expected %d float%s and got \"%s\" instead", label, (int)count, count == 1 ? "" : "s", lineargs[i + 1]);
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static BOOL ParseIgnored(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
+    // Not useful for prism right now, implement later if needed
+    return TRUE;
+}
+
 static BOOL ParseMTL_illum(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
     if (numargs != 2) {
         logerror("Cannot parse illumination model (illum) without exactly 1 argument - detected %d instead", (int)numargs - 1);
@@ -425,119 +439,58 @@ static BOOL ParseMTL_illum(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], si
 }
 
 static BOOL ParseMTL_Ni(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 2) {
-        logerror("Cannot parse index of refraction field (Ni) without exactly 1 argument - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
     float a;
-    if (!(ez_parse_float(lineargs[1], &a))) {
-        logerror("Invalid index of refraction field (Ni) - expected 1 float and got \"%s\" instead", lineargs[1]);
-        return FALSE;
-    }
+    if (!ParseFloatArgs(lineargs, numargs, 1, "index of refraction field (Ni)", &a)) return FALSE;
     SET_MTL_FLOAT_FIELD(ior, a);
     return TRUE;
 }
 
 static BOOL ParseMTL_Ns(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 2) {
-        logerror("Cannot parse specular shininess field (Ns) without exactly 1 argument - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
     float a;
-    if (!(ez_parse_float(lineargs[1], &a))) {
-        logerror("Invalid specular shininess field (Ns) - expected 1 float and got \"%s\" instead", lineargs[1]);
-        return FALSE;
-    }
+    if (!ParseFloatArgs(lineargs, numargs, 1, "specular shininess field (Ns)", &a)) return FALSE;
     SET_MTL_FLOAT_FIELD(shiny, a);
     return TRUE;
 }
 
 static BOOL ParseMTL_Ke(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 4) {
-        logerror("Cannot parse an emission field (Ke) without exactly 3 arguments - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
-    float x, y, z;
-    if (!(ez_parse_float(lineargs[1], &x) && ez_parse_float(lineargs[2], &y) && ez_parse_float(lineargs[3], &z))) {
-        logerror("Invalid emission (Ke) fields - expected 3 floats and got \"%s %s %s\" instead", lineargs[1], lineargs[2], lineargs[3]);
-        return FALSE;
-    }
-    SET_MTL_VEC3_FIELD(emission, x, y, z);
+    vec3 v;
+    if (!ParseFloatArgs(lineargs, numargs, 3, "emission field (Ke)", v)) return FALSE;
+    SET_MTL_VEC3_FIELD(emission, v[0], v[1], v[2]);
     return TRUE;
 }
 
 static BOOL ParseMTL_Ka(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 4) {
-        logerror("Cannot parse an ambience field (Ka) without exactly 3 arguments - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
-    float x, y, z;
-    if (!(ez_parse_float(lineargs[1], &x) && ez_parse_float(lineargs[2], &y) && ez_parse_float(lineargs[3], &z))) {
-        logerror("Invalid ambience (Ka) fields - expected 3 floats and got \"%s %s %s\" instead", lineargs[1], lineargs[2], lineargs[3]);
-        return FALSE;
-    }
-    SET_MTL_VEC3_FIELD(ambient, x, y, z);
+    vec3 v;
+    if (!ParseFloatArgs(lineargs, numargs, 3, "ambience field (Ka)", v)) return FALSE;
+    SET_MTL_VEC3_FIELD(ambient, v[0], v[1], v[2]);
     return TRUE;
 }
 
 static BOOL ParseMTL_Kd(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 4) {
-        logerror("Cannot parse a diffuse field (Kd) without exactly 3 arguments - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
-    float x, y, z;
-    if (!(ez_parse_float(lineargs[1], &x) && ez_parse_float(lineargs[2], &y) && ez_parse_float(lineargs[3], &z))) {
-        logerror("Invalid diffuse (Kd) fields - expected 3 floats and got \"%s %s %s\" instead", lineargs[1], lineargs[2], lineargs[3]);
-        return FALSE;
-    }
-    SET_MTL_VEC3_FIELD(diffuse, x, y, z);
+    vec3 v;
+    if (!ParseFloatArgs(lineargs, numargs, 3, "diffuse field (Kd)", v)) return FALSE;
+    SET_MTL_VEC3_FIELD(diffuse, v[0], v[1], v[2]);
     return TRUE;
 }
 
 static BOOL ParseMTL_Ks(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 4) {
-        logerror("Cannot parse a specular field (Ks) without exactly 3 arguments - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
-    float x, y, z;
-    if (!(ez_parse_float(lineargs[1], &x) && ez_parse_float(lineargs[2], &y) && ez_parse_float(lineargs[3], &z))) {
-        logerror("Invalid specular (Ks) fields - expected 3 floats and got \"%s %s %s\" instead", lineargs[1], lineargs[2], lineargs[3]);
-        return FALSE;
-    }
-    SET_MTL_VEC3_FIELD(specular, x, y, z);
+    vec3 v;
+    if (!ParseFloatArgs(lineargs, numargs, 3, "specular field (Ks)", v)) return FALSE;
+    SET_MTL_VEC3_FIELD(specular, v[0], v[1], v[2]);
     return TRUE;
 }
 
 static BOOL ParseMTL_Tf(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 4) {
-        logerror("Cannot parse an absorbtion field (Tf) without exactly 3 arguments - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
-    float x, y, z;
-    if (!(ez_parse_float(lineargs[1], &x) && ez_parse_float(lineargs[2], &y) && ez_parse_float(lineargs[3], &z))) {
-        logerror("Invalid absorbtion (Tf) fields - expected 3 floats and got \"%s %s %s\" instead", lineargs[1], lineargs[2], lineargs[3]);
-        return FALSE;
-    }
-    SET_MTL_VEC3_FIELD(absorbtion, x, y, z);
+    vec3 v;
+    if (!ParseFloatArgs(lineargs, numargs, 3, "absorbtion field (Tf)", v)) return FALSE;
+    SET_MTL_VEC3_FIELD(absorbtion, v[0], v[1], v[2]);
     return TRUE;
 }
 
 static BOOL ParseMTL_Rd(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 4) {
-        logerror("Cannot parse a dispersion field (Rd) without exactly 3 arguments - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
-    float x, y, z;
-    if (!(ez_parse_float(lineargs[1], &x) && ez_parse_float(lineargs[2], &y) && ez_parse_float(lineargs[3], &z))) {
-        logerror("Invalid dispersion (Rd) fields - expected 3 floats and got \"%s %s %s\" instead", lineargs[1], lineargs[2], lineargs[3]);
-        return FALSE;
-    }
-    SET_MTL_VEC3_FIELD(dispersion, x, y, z);
-    return TRUE;
-}
-
-static BOOL ParseMTL_d(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    // Not useful for prism right now, implement later if needed
+    vec3 v;
+    if (!ParseFloatArgs(lineargs, numargs, 3, "dispersion field (Rd)", v)) return FALSE;
+    SET_MTL_VEC3_FIELD(dispersion, v[0], v[1], v[2]);
     return TRUE;
 }
 
@@ -634,7 +587,7 @@ static ParseFuncMTL GetParserFromArgMTL(const char* header) {
     GETPARSER(Ni);
     GETPARSER(Tf);
     GETPARSER(Rd);
-    GETPARSER(d);
+    if (strcmp(header, "d") == 0) return ParseIgnored;
     #undef GETPARSER
     return NULL;
 }
@@ -703,29 +656,15 @@ static BOOL ParseOBJ_usemtl(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], s
 }
 
 static BOOL ParseOBJ_v(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 4) {
-        logerror("Cannot parse a vertex field without exactly 3 arguments - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
     vec3 v;
-    if (!(ez_parse_float(lineargs[1], &(v[0])) && ez_parse_float(lineargs[2], &(v[1])) && ez_parse_float(lineargs[3], &(v[2])))) {
-        logerror("Invalid vertex fields - expected 3 floats and got \"%s %s %s\" instead", lineargs[1], lineargs[2], lineargs[3]);
-        return FALSE;
-    }
+    if (!ParseFloatArgs(lineargs, numargs, 3, "vertex field", v)) return FALSE;
     ARRLIST_vec3_add(&(state->vertices), v);
     return TRUE;
 }
 
 static BOOL ParseOBJ_vn(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    if (numargs != 4) {
-        logerror("Cannot parse a vertex normal field without exactly 3 arguments - detected %d instead", (int)numargs - 1);
-        return FALSE;
-    }
     vec3 v;
-    if (!(ez_parse_float(lineargs[1], &(v[0])) && ez_parse_float(lineargs[2], &(v[1])) && ez_parse_float(lineargs[3], &(v[2])))) {
-        logerror("Invalid vertex normal fields - expected 3 floats and got \"%s %s %s\" instead", lineargs[1], lineargs[2], lineargs[3]);
-        return FALSE;
-    }
+    if (!ParseFloatArgs(lineargs, numargs, 3, "vertex normal field", v)) return FALSE;
     ARRLIST_vec3_add(&(state->normals), v);
     return TRUE;
 }
@@ -814,21 +753,6 @@ static BOOL ParseOBJ_f(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t
     return TRUE;
 }
 
-static BOOL ParseOBJ_g(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    // Not useful for prism right now, implement later if needed
-    return TRUE;
-}
-
-static BOOL ParseOBJ_o(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    // Not useful for prism right now, implement later if needed
-    return TRUE;
-}
-
-static BOOL ParseOBJ_s(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, StateOBJ* state) {
-    // Not useful for prism right now, implement later if needed
-    return TRUE;
-}
-
 static ParseFuncOBJ GetParserFromArgOBJ(const char* header) {
     #define GETPARSER(h) if (strcmp(header, #h) == 0) return ParseOBJ_##h;
     GETPARSER(mtllib);
@@ -837,9 +761,7 @@ static ParseFuncOBJ GetParserFromArgOBJ(const char* header) {
     GETPARSER(vn);
     GETPARSER(vt);
     GETPARSER(f);
-    GETPARSER(g);
-    GETPARSER(o);
-    GETPARSER(s);
+    if (strcmp(header, "g") == 0 || strcmp(header, "o") == 0 || strcmp(header, "s") == 0) return ParseIgnored;
     #undef GETPARSER
     return NULL;
 }
@@ -1177,6 +1099,7 @@ static void PrismReadGeometry(PrismStream* s, Geometry* g) {
     PRISM_READ_LIST(s, g->normals);
     PRISM_READ_LIST(s, g->uvs);
     PRISM_READ_LIST(s, g->lights);
+    for (size_t i = 0; i < g->lights.size; i++) SanitizeLightSize(&(g->lights.data[i]));
     PrismReadNames(s, &(g->lightnames), MAX_LIGHT_NAME_SIZE);
     PRISM_READ_LIST(s, g->triangles);
     PRISM_READ_LIST(s, g->splats);
@@ -2289,7 +2212,7 @@ BOOL LoadPBJ(const char* filepath, PBJType* loaded_type, size_t* loaded_index) {
     switch (type) {
         case PBJ_CAMERA: PrismRead(&s, &camera, sizeof(camera)); break;
         case PBJ_MATERIAL: PrismRead(&s, &material, sizeof(material)); PrismReadTextureSet(&s, &textures); break;
-        case PBJ_LIGHT: PrismRead(&s, &light, sizeof(light)); PrismReadTextureSet(&s, &textures); break;
+        case PBJ_LIGHT: PrismRead(&s, &light, sizeof(light)); SanitizeLightSize(&light); PrismReadTextureSet(&s, &textures); break;
         case PBJ_MESH: PbjReadMesh(&s, &mesh); PrismReadTextureSet(&s, &textures); break;
         case PBJ_FORCE: PrismRead(&s, &force, sizeof(force)); break;
         case PBJ_SOURCE: PrismRead(&s, &source, sizeof(source)); break;

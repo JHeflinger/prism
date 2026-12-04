@@ -326,18 +326,6 @@ static BOOL RigViewportUpdate(const ViewProjection* vp, const vec2 mouse, BOOL h
     return TRUE;
 }
 
-static void ResetViewportCamera() {
-    SimpleCamera camera = RendererCamera()->core;
-    SETVEC3(camera.position, 0.0f, 2.133f, 2.11f);
-    SETVEC3(camera.look, 0.0f, 0.0f, 0.0f);
-    SETVEC3(camera.up, 0.0f, 1.0f, 0.0f);
-    camera.fov = 90.0f;
-    camera.orthosize = 4.0f;
-    camera.aperature = 0.0f;
-    camera.focus = 0.0f;
-    RendererCamera()->core = camera;
-}
-
 static void ToggleHints() {
     g_show_hints = !g_show_hints;
 }
@@ -897,7 +885,7 @@ Panel GenerateViewportPanel() {
     AddConditionalBind("pan viewport camera", LFocused, PanCameraControls, (BindCommand){ IK_PAN_CAMERA, BIND_KEY_DOWN }, (BindCommand){ IK_MOUSELEFT, BIND_BUTTON_END });
     AddConditionalBind("yank selected vertex", LFocused, PanSelectedObject, (BindCommand){ IK_PAN_SELECTED, BIND_KEY_DOWN }, (BindCommand){ IK_MOUSELEFT, BIND_BUTTON_END });
     AddConditionalBind("zoom viewport camera", ZFocused, ZoomCameraControls, (BindCommand){ IK_ZOOM, BIND_KEY_END });
-	AddBind("reset viewport camera", ResetViewportCamera, (BindCommand){ IK_RESET_CAMERA, BIND_KEY_PRESSED });
+	AddBind("reset viewport camera", ResetCamera, (BindCommand){ IK_RESET_CAMERA, BIND_KEY_PRESSED });
 	AddBind("fit viewport camera to model", FitCamera, (BindCommand){ IK_FIT_CAMERA, BIND_KEY_PRESSED });
     AddBind("toggle input hints", ToggleHints, (BindCommand){ IK_TOGGLE_HINTS, BIND_KEY_PRESSED });
     AddBind("toggle primary camera preview", TogglePreview, (BindCommand){ IK_TOGGLE_PREVIEW, BIND_KEY_PRESSED });

@@ -3,7 +3,7 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-MaterialID SubmitMaterial(SurfaceMaterial material);
+// surface materials
 
 MaterialID SubmitNamedMaterial(SurfaceMaterial material, const char* name);
 

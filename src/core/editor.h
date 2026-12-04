@@ -6,8 +6,6 @@
 
 ARRLIST_Panel* EditorSharedPanels();
 
-ARRLIST_UIConfig* EditorDefaultUIConfig();
-
 void RunEditor();
 
 #endif

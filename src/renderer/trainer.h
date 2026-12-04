@@ -183,8 +183,6 @@ BOOL RenderTrainerView(Trainer* t, uint32_t view, float* out);
 
 BOOL EvaluateTrainerPSNR(Trainer* t, double* psnr);
 
-BOOL LossAndGradients(Trainer* t, uint32_t view, double* loss, float* grads);
-
 TrainingSceneConfig TrainingSceneDefaultConfig();
 
 BOOL TrainingSceneStart(const TrainingSceneConfig* config);
@@ -198,7 +196,5 @@ TrainingScenePhase TrainingScenePhaseNow();
 float TrainingSceneProgress();
 
 const char* TrainingSceneStatus();
-
-BOOL TrainingSceneRunBlocking(const TrainingSceneConfig* config);
 
 #endif

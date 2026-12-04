@@ -179,21 +179,6 @@ BOOL VUTIL_AsyncCopyHostToBuffer(void* hostdata, size_t size, VkDeviceSize buffe
     return TRUE;
 }
 
-void VUTIL_CopyBufferToHost(void* hostdata, size_t size, VkDeviceSize buffersize, VkBuffer buffer) {
-    VulkanDataBuffer stagingBuffer;
-    VUTIL_CreateBuffer(
-        buffersize,
-        VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &stagingBuffer);
-    VUTIL_CopyBuffer(buffer, stagingBuffer.buffer, buffersize);
-    void* data;
-    vkMapMemory(g_vutil_renderer_ref->vulkan.core.general.interface, stagingBuffer.memory, 0, buffersize, 0, &data);
-    memcpy(hostdata, data, size);
-    vkUnmapMemory(g_vutil_renderer_ref->vulkan.core.general.interface, stagingBuffer.memory);
-    VUTIL_DestroyBuffer(stagingBuffer);
-}
-
 Schrodingnum VUTIL_FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties) {
     Schrodingnum result = { 0 };
     VkPhysicalDeviceMemoryProperties memProperties = { 0 };
@@ -447,15 +432,6 @@ void VUTIL_CreateImage(
 
     result = vkCreateImageView(g_vutil_renderer_ref->vulkan.core.general.interface, &viewInfo, NULL, &(image->view));
     EZ_ASSERT(result == VK_SUCCESS, "failed to create texture image view!");
-}
-
-void VUTIL_UploadImage(
-    VulkanImage* image,
-    void* data,
-    uint32_t width,
-    uint32_t height,
-    VkFormat format) {
-    VUTIL_UploadImage3D(image, data, width, height, 1, format);
 }
 
 void VUTIL_CreateImage3D(

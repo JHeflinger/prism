@@ -56,8 +56,6 @@ typedef struct {
 
 GSSSConfig SubsurfaceDefaultConfig();
 
-size_t SubsurfaceCloudCount();
-
 BOOL SubsurfaceTrainStart(size_t mesh, const GSSSConfig* config);
 
 BOOL SubsurfaceTrainTick(double seconds);
@@ -71,8 +69,6 @@ SSSFitPhase SubsurfaceFittingPhaseNow();
 int SubsurfaceTrainChannelNow();
 
 size_t SubsurfaceTrainMesh();
-
-float SubsurfaceTrainProgress();
 
 const char* SubsurfaceTrainStatus();
 

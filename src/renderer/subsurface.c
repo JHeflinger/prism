@@ -771,23 +771,6 @@ static const uint32_t* SSSFitBlob(const SSSFitter* f, uint32_t* words) {
     return f->result.blob;
 }
 
-static float SSSFitProgress(const SSSFitter* f) {
-    if (!f) return 0.0f;
-    switch (f->phase) {
-        case SSSFIT_SETUP: return 0.0f;
-        case SSSFIT_ORIENT: return 0.01f + 0.02f * (float)f->fgpu.cursor / (float)(f->mesh.triangle_count ? f->mesh.triangle_count : 1);
-        case SSSFIT_SURFACE: return 0.03f;
-        case SSSFIT_WALKS: return 0.05f + 0.50f * (float)f->walks.records_count / (float)(f->walks.target ? f->walks.target : 1);
-        case SSSFIT_LOBES: return 0.55f + 0.05f * (float)f->surface.cursor / (float)(f->surface.count ? f->surface.count : 1);
-        case SSSFIT_CLOUD: return 0.60f + 0.05f * (float)f->cloud.ethereal.iteration / 10.0f;
-        case SSSFIT_CHORDS: return 0.65f + 0.10f * (float)f->fgpu.cursor / (float)(f->optimizer.walkcount ? f->optimizer.walkcount : 1);
-        case SSSFIT_OPTIMISE: return 0.75f + 0.20f * (float)f->optimizer.epoch / (float)(f->cfg.epochs ? f->cfg.epochs : 1);
-        case SSSFIT_VALIDATE: return 0.95f + 0.05f * (float)f->fgpu.cursor / (float)(f->validater.count ? f->validater.count : 1);
-        case SSSFIT_DONE: return 1.0f;
-        default: return 0.0f;
-    }
-}
-
 static void BarycentricPoint(const SSSFitter* f, uint32_t t, float r1, float r2, vec3 out) {
     vec3 a, b, c;
     TriangleCorners(f, t, a, b, c);
@@ -1779,14 +1762,8 @@ static uint32_t SSSBlobWords(const uint32_t* b, uint32_t available) {
     return (uint32_t)total;
 }
 
-static int CompareFloat(const void* a, const void* b) {
-    float x = *(const float*)a;
-    float y = *(const float*)b;
-    return x < y ? -1 : (x > y ? 1 : 0);
-}
-
 static void Quantiles(float* v, uint32_t n, double* q) {
-    qsort(v, n, sizeof(float), CompareFloat);
+    qsort(v, n, sizeof(float), CompareFloatAsc);
     const double ps[4] = { 0.25, 0.5, 0.75, 0.9 };
     for (int i = 0; i < 4; i++) q[i] = n ? v[(uint32_t)(ps[i] * (n - 1))] : 0.0;
 }
@@ -2157,10 +2134,6 @@ GSSSConfig SubsurfaceDefaultConfig() {
     return c;
 }
 
-size_t SubsurfaceCloudCount() {
-    return g_cloud_count;
-}
-
 BOOL SubsurfaceTrainStart(size_t mesh, const GSSSConfig* config) {
     if (g_job.phase == SUBSURFACE_TRAINING) {
         logwarn("A subsurface cloud is already being trained");
@@ -2299,12 +2272,6 @@ int SubsurfaceTrainChannelNow() {
 
 size_t SubsurfaceTrainMesh() {
     return g_job.phase == SUBSURFACE_TRAINING ? g_job.mesh : (size_t)-1;
-}
-
-float SubsurfaceTrainProgress() {
-    if (g_job.phase == SUBSURFACE_DONE) return 1.0f;
-    if (!g_job.fitter || g_job.channels == 0) return 0.0f;
-    return ((float)g_job.channel + SSSFitProgress(g_job.fitter)) / (float)g_job.channels;
 }
 
 const char* SubsurfaceTrainStatus() {

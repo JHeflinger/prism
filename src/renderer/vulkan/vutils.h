@@ -22,8 +22,6 @@ VkShaderModule VUTIL_CreateShader(ez_File* file);
 
 void VUTIL_CopyHostToBuffer(void* hostdata, size_t size, VkDeviceSize buffersize, VkBuffer buffer);
 
-void VUTIL_CopyBufferToHost(void* hostdata, size_t size, VkDeviceSize buffersize, VkBuffer buffer);
-
 BOOL VUTIL_AsyncCopyHostToBuffer(void* hostdata, size_t size, VkDeviceSize buffersize, VkBuffer buffer);
 
 Schrodingnum VUTIL_FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties);
@@ -66,13 +64,6 @@ void VUTIL_CreateImage(
     VkMemoryPropertyFlags properties,
     VkImageAspectFlags aspectFlags,
     VulkanImage* image);
-
-void VUTIL_UploadImage(
-    VulkanImage* image,
-    void* data,
-    uint32_t width,
-    uint32_t height,
-    VkFormat format);
 
 void VUTIL_CreateImage3D(
     uint32_t width,

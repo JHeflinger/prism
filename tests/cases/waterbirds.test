@@ -1,0 +1,11 @@
+name = waterbirds
+description = directionally lit birds made of water
+scene = tests/tests/prism/scenes/waterbirds.prism
+truth = tests/tests/prism/truth/waterbirds.png
+samples = 512
+min_ssim = 0.90
+min_psnr =
+max_rmse =
+max_render_time =
+tags =
+enabled = true

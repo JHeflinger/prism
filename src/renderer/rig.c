@@ -4,6 +4,7 @@
 #include "renderer/rmath.h"
 #include "renderer/overlay.h"
 #include <util/logger.h>
+#include <easyhash.h>
 
 #define WEIGHT_EPSILON 1e-4f
 #define HEAT_MAX_ITERATIONS 200
@@ -23,12 +24,6 @@ typedef struct {
     uint32_t* adjptr;
     uint32_t* adj;
 } WeldGraph;
-
-typedef struct {
-    int64_t* keys;
-    uint32_t* values;
-    size_t capacity;
-} PointHash;
 
 typedef struct {
     size_t n;
@@ -71,6 +66,23 @@ typedef struct {
     double w;
 } CoarseEdge;
 
+typedef struct {
+    int64_t x;
+    int64_t y;
+    int64_t z;
+} CellKey;
+
+static uint64_t HashCell(CellKey c) {
+    return ez_hash_uint64_t((uint64_t)((c.x * 73856093LL) ^ (c.y * 19349663LL) ^ (c.z * 83492791LL)));
+}
+
+DECLARE_HASHMAP(CellKey, uint32_t, Cells);
+IMPL_HASHMAP(CellKey, uint32_t, Cells, HashCell);
+
+static CellKey CellOf(const float* p, float cell) {
+    return (CellKey){ (int64_t)floorf(p[0] / cell), (int64_t)floorf(p[1] / cell), (int64_t)floorf(p[2] / cell) };
+}
+
 static size_t g_mesh = (size_t)-1;
 static RigMode g_mode = RIG_MODE_POSE;
 static EditHandle g_handle = EDIT_HANDLE_BONE;
@@ -96,20 +108,6 @@ static vec3* g_skinned = NULL;
 static vec3* g_skinned_normals = NULL;
 static size_t g_skinned_cap = 0;
 
-__attribute__((noinline)) static void BlobCopy(void* dst, const void* src, size_t size) {
-    memcpy(dst, src, size);
-}
-
-static void M4Copy(void* dst, const void* src) {
-    BlobCopy(dst, src, sizeof(mat4));
-}
-
-static void M4Head(const mat4 m, vec3 out) {
-    out[0] = m[3][0];
-    out[1] = m[3][1];
-    out[2] = m[3][2];
-}
-
 static void QuatFromTo(const vec3 a, const vec3 b, versor out) {
     vec3 na, nb, axis;
     glm_vec3_normalize_to((float*)a, na);
@@ -130,12 +128,6 @@ static void QuatFromTo(const vec3 a, const vec3 b, versor out) {
     out[2] = axis[2];
     out[3] = 1.0f + d;
     glm_quat_normalize(out);
-}
-
-static float SignedAngle(const vec3 a, const vec3 b, const vec3 axis) {
-    vec3 c;
-    glm_vec3_cross((float*)a, (float*)b, c);
-    return atan2f(glm_vec3_dot(c, (float*)axis), glm_vec3_dot((float*)a, (float*)b));
 }
 
 static float PointSegmentDistance(const vec3 p, const vec3 a, const vec3 b) {
@@ -504,17 +496,6 @@ static WeldGraph* Graph() {
     return &g_graph;
 }
 
-static int64_t CellKey(int64_t x, int64_t y, int64_t z) {
-    return (x * 73856093LL) ^ (y * 19349663LL) ^ (z * 83492791LL);
-}
-
-static void HashInsert(PointHash* h, int64_t key, uint32_t value) {
-    size_t i = (size_t)((uint64_t)key * 11400714819323198485ull) % h->capacity;
-    while (h->values[i] != (uint32_t)-1) i = (i + 1) % h->capacity;
-    h->keys[i] = key;
-    h->values[i] = value;
-}
-
 static void FreeLevel(HeatLevel* l) {
     void* ptrs[] = { l->rowptr, l->cols, l->vals, l->diag, l->mh, l->parent, l->x, l->r, l->z, l->p, l->ap, l->rhs, l->vx, l->vb, l->vr };
     for (size_t i = 0; i < sizeof(ptrs) / sizeof(ptrs[0]); i++) if (ptrs[i]) EZ_FREE(ptrs[i]);
@@ -606,27 +587,20 @@ static int CompareCoarseEdge(const void* x, const void* y) {
 
 static BOOL CoarsenLevel(HeatLevel* fine, const vec3* pos, float cell, HeatLevel* coarse, vec3** coarsepos) {
     size_t n = fine->n;
-    size_t cap = n * 2 + 1;
-    int64_t* keys = EZ_ALLOC(cap * 3, sizeof(int64_t));
-    uint32_t* ids = EZ_ALLOC(cap, sizeof(uint32_t));
-    for (size_t i = 0; i < cap; i++) ids[i] = (uint32_t)-1;
+    HASHMAP_Cells cells = { 0 };
     uint32_t* parent = EZ_ALLOC(n, sizeof(uint32_t));
     size_t nc = 0;
     for (size_t i = 0; i < n; i++) {
-        int64_t c[3] = { (int64_t)floorf(pos[i][0] / cell), (int64_t)floorf(pos[i][1] / cell), (int64_t)floorf(pos[i][2] / cell) };
-        uint64_t hash = (uint64_t)((c[0] * 73856093LL) ^ (c[1] * 19349663LL) ^ (c[2] * 83492791LL));
-        size_t h = (size_t)(hash * 11400714819323198485ull % cap);
-        while (ids[h] != (uint32_t)-1 && !(keys[h * 3] == c[0] && keys[h * 3 + 1] == c[1] && keys[h * 3 + 2] == c[2])) h = (h + 1) % cap;
-        if (ids[h] == (uint32_t)-1) {
-            keys[h * 3] = c[0];
-            keys[h * 3 + 1] = c[1];
-            keys[h * 3 + 2] = c[2];
-            ids[h] = (uint32_t)nc++;
+        CellKey key = CellOf(pos[i], cell);
+        uint32_t* id = HASHMAP_Cells_ref(&cells, key);
+        if (id) {
+            parent[i] = *id;
+            continue;
         }
-        parent[i] = ids[h];
+        HASHMAP_Cells_set(&cells, key, (uint32_t)nc);
+        parent[i] = (uint32_t)nc++;
     }
-    EZ_FREE(keys);
-    EZ_FREE(ids);
+    HASHMAP_Cells_clear(&cells);
     if (nc * 10 > n * 9) {
         EZ_FREE(parent);
         return FALSE;
@@ -1491,16 +1465,17 @@ void RigMirrorWeights(MirrorDirection direction) {
     float extent = glm_vec3_distance(mn, mx);
     float cell = extent > 0.0f ? extent * 1e-3f : 1e-3f;
     float tolerance = cell * 0.5f;
-    PointHash h = { 0 };
-    h.capacity = n * 2 + 1;
-    h.keys = EZ_ALLOC(h.capacity, sizeof(int64_t));
-    h.values = EZ_ALLOC(h.capacity, sizeof(uint32_t));
-    for (size_t i = 0; i < h.capacity; i++) h.values[i] = (uint32_t)-1;
+    // each cell maps to the head of a chain through next - built backwards so chains run in vertex order
+    HASHMAP_Cells cells = { 0 };
+    uint32_t* next = EZ_ALLOC(n, sizeof(uint32_t));
     float sign = direction == MIRROR_POSITIVE_TO_NEGATIVE ? 1.0f : -1.0f;
-    for (size_t v = 0; v < n; v++) {
+    for (size_t v = n; v-- > 0;) {
         float* p = geo->vertices.data[md->start + v];
         if (p[0] * sign <= tolerance) continue;
-        HashInsert(&h, CellKey((int64_t)floorf(p[0] / cell), (int64_t)floorf(p[1] / cell), (int64_t)floorf(p[2] / cell)), (uint32_t)v);
+        CellKey key = CellOf(p, cell);
+        uint32_t* head = HASHMAP_Cells_ref(&cells, key);
+        next[v] = head ? *head : (uint32_t)-1;
+        HASHMAP_Cells_set(&cells, key, (uint32_t)v);
     }
     uint32_t* map = EZ_ALLOC(anim->skeleton.bonecount, sizeof(uint32_t));
     for (size_t b = 0; b < anim->skeleton.bonecount; b++) map[b] = (uint32_t)MirrorBone(&(anim->skeleton), b);
@@ -1509,20 +1484,16 @@ void RigMirrorWeights(MirrorDirection direction) {
         float* p = geo->vertices.data[md->start + v];
         if (p[0] * sign >= -tolerance) continue;
         vec3 m = { -p[0], p[1], p[2] };
-        int64_t cx = (int64_t)floorf(m[0] / cell), cy = (int64_t)floorf(m[1] / cell), cz = (int64_t)floorf(m[2] / cell);
+        CellKey center = CellOf(m, cell);
         uint32_t best = (uint32_t)-1;
         float bestd = tolerance * 4.0f;
         for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
-            int64_t key = CellKey(cx + dx, cy + dy, cz + dz);
-            size_t i = (size_t)((uint64_t)key * 11400714819323198485ull) % h.capacity;
-            while (h.values[i] != (uint32_t)-1) {
-                if (h.keys[i] == key) {
-                    float* q = geo->vertices.data[md->start + h.values[i]];
-                    vec3 qq = { q[0], q[1], q[2] };
-                    float d = glm_vec3_distance(qq, m);
-                    if (d < bestd) { bestd = d; best = h.values[i]; }
-                }
-                i = (i + 1) % h.capacity;
+            uint32_t* head = HASHMAP_Cells_ref(&cells, (CellKey){ center.x + dx, center.y + dy, center.z + dz });
+            for (uint32_t c = head ? *head : (uint32_t)-1; c != (uint32_t)-1; c = next[c]) {
+                float* q = geo->vertices.data[md->start + c];
+                vec3 qq = { q[0], q[1], q[2] };
+                float d = glm_vec3_distance(qq, m);
+                if (d < bestd) { bestd = d; best = c; }
             }
         }
         if (best == (uint32_t)-1) continue;
@@ -1533,8 +1504,8 @@ void RigMirrorWeights(MirrorDirection direction) {
         copied++;
     }
     EZ_FREE(map);
-    EZ_FREE(h.keys);
-    EZ_FREE(h.values);
+    HASHMAP_Cells_clear(&cells);
+    EZ_FREE(next);
     UpdateSkins();
     loginfo("Mirrored the weights of %zu vertices", copied);
 }
@@ -2013,30 +1984,6 @@ BOOL RigBoneWorldAxes(size_t bone, vec3 axes[3]) {
         glm_vec3_normalize(axes[i]);
     }
     return TRUE;
-}
-
-size_t RigPickBone(const ViewProjection* vp, const vec2 mouse, float maxpx) {
-    MeshAnimation* anim = RigActive();
-    if (!anim) return (size_t)-1;
-    size_t best = (size_t)-1;
-    float bestd = maxpx;
-    float bestdepth = FLT_MAX;
-    for (size_t b = 0; b < anim->skeleton.bonecount; b++) {
-        if (anim->skeleton.bones[b].flags & BONE_FLAG_HIDDEN) continue;
-        vec3 head, tail;
-        if (!RigBoneWorld(b, head, tail)) continue;
-        vec2 h2, t2;
-        float dh, dt;
-        if (!ViewProject(vp, head, h2, &dh) || !ViewProject(vp, tail, t2, &dt)) continue;
-        float d = DistToSegment2D(mouse, h2, t2);
-        float depth = fminf(dh, dt);
-        if (d < bestd - 1.0f || (d < bestd + 1.0f && depth < bestdepth)) {
-            bestd = d;
-            bestdepth = depth;
-            best = b;
-        }
-    }
-    return best;
 }
 
 BOOL RigBoneWorldOf(size_t animid, size_t bone, vec3 head, vec3 tail) {

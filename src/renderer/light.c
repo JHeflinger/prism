@@ -3,13 +3,6 @@
 #include "ui/panels/edit.h"
 #include <util/logger.h>
 
-LightID SubmitLight(SceneLight light) {
-    Geometry* geo = RendererGeometry();
-    char buf[MAX_LIGHT_NAME_SIZE] = { 0 };
-    sprintf(buf, "Light #%d", (int)geo->lights.size);
-    return SubmitNamedLight(light, buf);
-}
-
 LightID SubmitNamedLight(SceneLight light, const char* name) {
     Geometry* geo = RendererGeometry();
     if (light.direction[0] != 0 || light.direction[1] != 0 || light.direction[2] != 0)

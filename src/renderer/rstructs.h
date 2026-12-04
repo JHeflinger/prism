@@ -83,6 +83,8 @@ DECLARE_ARR_ARRLIST(vec3);
 DECLARE_ARR_ARRLIST(vec2);
 DECLARE_HASHMAP(VertexID, BOOL, Locks);
 DECLARE_HASHMAP(Edge, EdgeMeta, EdgeGlue);
+DECLARE_HASHMAP(Edge, uint32_t, EdgeIndex);
+uint64_t HashEdge(Edge edge);
 DECLARE_ARR_ARRLIST(mat4);
 
 #define PREVIEW_PIPELINE_FLAGS    0b110000111111111
@@ -264,6 +266,7 @@ typedef struct {
     alignas(4) uint32_t mode;
     alignas(4) float projsize;
     alignas(4) float rotation;
+    alignas(4) float size; // radius for point and spot lights, angular diameter in degrees for directional lights
 } SceneLight;
 DECLARE_ARRLIST(SceneLight);
 

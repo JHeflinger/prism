@@ -34,13 +34,6 @@ void SubmitDefaultMaterial() {
     SubmitNamedMaterial(dsm, "Default");
 }
 
-MaterialID SubmitMaterial(SurfaceMaterial material) {
-    Geometry* geo = RendererGeometry();
-    char buf[MAX_MATERIAL_NAME_SIZE] = { 0 };
-    sprintf(buf, "Material #%d", (int)geo->materials.size);
-    return SubmitNamedMaterial(material, buf);
-}
-
 MaterialID SubmitNamedMaterial(SurfaceMaterial material, const char* name) {
     Geometry* geo = RendererGeometry();
     ARRLIST_SurfaceMaterial_add(&(geo->materials), material);

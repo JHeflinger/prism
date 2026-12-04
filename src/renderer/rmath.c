@@ -325,10 +325,6 @@ inline float RandomFloat(LittleRNG* r) {
     return (float)(RandomU32(r) >> 8) * (1.0f / 16777216.0f);
 }
 
-float RandomCallback(void* st) {
-    return RandomFloat((LittleRNG*)st);
-}
-
 void Jacobi3(double a[3][3], double evals[3], double v[3][3]) {
     for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) v[i][j] = i == j ? 1.0 : 0.0;
     for (int sweep = 0; sweep < 32; sweep++) {
@@ -379,4 +375,29 @@ void Cholesky3(const double c[3][3], mat3 L) {
 
 Vector2 V2(const vec2 v) {
     return (Vector2){ v[0], v[1] };
+}
+
+void BlobCopy(void* dst, const void* src, size_t size) {
+    memcpy(dst, src, size);
+}
+
+void M4Copy(void* dst, const void* src) {
+    BlobCopy(dst, src, sizeof(mat4));
+}
+
+void M4Head(const mat4 m, vec3 out) {
+    out[0] = m[3][0];
+    out[1] = m[3][1];
+    out[2] = m[3][2];
+}
+
+float SignedAngle(const vec3 a, const vec3 b, const vec3 axis) {
+    vec3 c;
+    glm_vec3_cross((float*)a, (float*)b, c);
+    return atan2f(glm_vec3_dot(c, (float*)axis), glm_vec3_dot((float*)a, (float*)b));
+}
+
+int CompareFloatAsc(const void* a, const void* b) {
+    float x = *(const float*)a, y = *(const float*)b;
+    return x < y ? -1 : (x > y ? 1 : 0);
 }

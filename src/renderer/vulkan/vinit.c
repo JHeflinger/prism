@@ -109,62 +109,41 @@ BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array) {
 	return TRUE;
 }
 
-BOOL VINIT_Transforms(VulkanDataBuffer* transforms) {
-    size_t arrsize = sizeof(MeshDescriptor) * g_vinit_renderer_ref->geometry.meshes.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
+// device local storage buffer - never zero sized so it can always be bound
+static void CreateStorageBuffer(size_t bytes, VkBufferUsageFlags usage, VulkanDataBuffer* buffer) {
     VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        bytes > 0 ? bytes : 1,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | usage,
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        transforms);
+        buffer);
+}
+
+BOOL VINIT_Transforms(VulkanDataBuffer* transforms) {
+    CreateStorageBuffer(sizeof(MeshDescriptor) * g_vinit_renderer_ref->geometry.meshes.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, transforms);
     VUPDT_Transforms(transforms);
     return TRUE;
 }
 
 BOOL VINIT_Skins(VulkanDataBuffer* skins) {
-    size_t arrsize = sizeof(VertexSkin) * g_vinit_renderer_ref->geometry.skins.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        skins);
+    CreateStorageBuffer(sizeof(VertexSkin) * g_vinit_renderer_ref->geometry.skins.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, skins);
     VUPDT_Skins(skins);
     return TRUE;
 }
 
 BOOL VINIT_Poses(VulkanDataBuffer* poses) {
-    size_t arrsize = sizeof(mat4) * g_vinit_renderer_ref->geometry.poses.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        poses);
+    CreateStorageBuffer(sizeof(mat4) * g_vinit_renderer_ref->geometry.poses.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, poses);
     VUPDT_Poses(poses);
     return TRUE;
 }
 
 BOOL VINIT_Lights(VulkanDataBuffer* lights) {
-    size_t arrsize = sizeof(SceneLight) * g_vinit_renderer_ref->geometry.lights.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        lights);
+    CreateStorageBuffer(sizeof(SceneLight) * g_vinit_renderer_ref->geometry.lights.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, lights);
     VUPDT_Lights(lights);
     return TRUE;
 }
 
 BOOL VINIT_Subsurface(VulkanDataBuffer* gsss) {
-    size_t arrsize = sizeof(uint32_t) * g_vinit_renderer_ref->geometry.gsss.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        gsss);
+    CreateStorageBuffer(sizeof(uint32_t) * g_vinit_renderer_ref->geometry.gsss.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, gsss);
     VUPDT_Subsurface(gsss);
     return TRUE;
 }
@@ -180,13 +159,7 @@ BOOL VINIT_Textures(VulkanDataBuffer* textures) {
 }
 
 BOOL VINIT_UVs(VulkanDataBuffer* uvs) {
-    size_t arrsize = sizeof(vec2) * g_vinit_renderer_ref->geometry.uvs.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        uvs);
+    CreateStorageBuffer(sizeof(vec2) * g_vinit_renderer_ref->geometry.uvs.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, uvs);
     VUPDT_UVs(uvs);
     return TRUE;
 }
@@ -553,94 +526,17 @@ BOOL VINIT_BVH(VulkanBVH* bvh) {
     size_t fullcount = g_vinit_renderer_ref->geometry.triangles.maxsize + g_vinit_renderer_ref->geometry.splats.maxsize;
     size_t maxcount = g_vinit_renderer_ref->geometry.triangles.maxsize > g_vinit_renderer_ref->geometry.splats.maxsize ? g_vinit_renderer_ref->geometry.triangles.maxsize : g_vinit_renderer_ref->geometry.splats.maxsize;
 
-    // workgroup history
-    size_t arrsize = 16 * sizeof(uint32_t) * ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->workhistory));
-
-    // workgroup offsets
-    arrsize = 16 * sizeof(uint32_t) * ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->workoffsets));
-
-    // mortons
-    arrsize = sizeof(uint32_t) * maxcount;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->mortons));
-
-    // indices
-    arrsize = sizeof(uint32_t) * maxcount;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->indices));
-
-    // morton swap
-    arrsize = sizeof(uint32_t) * maxcount;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->mortonswap));
-
-    // index swap
-    arrsize = sizeof(uint32_t) * maxcount;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->indexswap));
-
-    // bounding boxes
-    arrsize = sizeof(AxisAlignedBoundingBox) * maxcount;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->boundingboxes));
-
-    // nodes
-    arrsize = sizeof(BVHNode) * fullcount * 2;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->nodes));
-
-    // buckets
-    arrsize = sizeof(uint32_t) * 16;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->buckets));
-
-    // triangle to mesh links
-    arrsize = sizeof(uint32_t) * maxcount;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(bvh->meshlinks));
+    size_t groups = (size_t)ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
+    CreateStorageBuffer(16 * sizeof(uint32_t) * groups, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->workhistory)); // workgroup history
+    CreateStorageBuffer(16 * sizeof(uint32_t) * groups, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->workoffsets)); // workgroup offsets
+    CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->mortons));
+    CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->indices));
+    CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->mortonswap));
+    CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->indexswap));
+    CreateStorageBuffer(sizeof(AxisAlignedBoundingBox) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->boundingboxes));
+    CreateStorageBuffer(sizeof(BVHNode) * fullcount * 2, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->nodes));
+    CreateStorageBuffer(sizeof(uint32_t) * 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->buckets));
+    CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->meshlinks)); // triangle to mesh links
 
     return TRUE;
 }
@@ -665,99 +561,48 @@ BOOL VINIT_Simulation(VulkanFluidSimulation* vfs) {
 
 BOOL VINIT_Normals(VulkanTransformables* normals) {
     size_t arrsize = sizeof(vec4) * g_vinit_renderer_ref->geometry.normals.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(normals->original));
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(normals->transformed));
+    CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(normals->original));
+    CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(normals->transformed));
     VUPDT_Normals(normals);
     return TRUE;
 }
 
 BOOL VINIT_Vertices(VulkanTransformables* vertices) {
     size_t arrsize = sizeof(vec4) * g_vinit_renderer_ref->geometry.vertices.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(vertices->original));
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(vertices->transformed));
+    CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(vertices->original));
+    CreateStorageBuffer(arrsize, 0, &(vertices->transformed));
     VUPDT_Vertices(vertices);
     return TRUE;
 }
 
 BOOL VINIT_Triangles(VulkanDataBuffer* triangles) {
-    size_t arrsize = sizeof(Triangle) * g_vinit_renderer_ref->geometry.triangles.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        triangles);
+    CreateStorageBuffer(sizeof(Triangle) * g_vinit_renderer_ref->geometry.triangles.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, triangles);
     VUPDT_Triangles(triangles);
     return TRUE;
 }
 
 BOOL VINIT_Splats(VulkanSplats* splats) {
     size_t arrsize = sizeof(GaussianSplat) * g_vinit_renderer_ref->geometry.splats.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(splats->original));
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        &(splats->transformed));
+    CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(splats->original));
+    CreateStorageBuffer(arrsize, 0, &(splats->transformed));
     VUPDT_Splats(splats);
     return TRUE;
 }
 
 BOOL VINIT_Emissives(VulkanDataBuffer* emissives) {
-    size_t arrsize = sizeof(TriangleID) * g_vinit_renderer_ref->geometry.emissives.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        emissives);
+    CreateStorageBuffer(sizeof(TriangleID) * g_vinit_renderer_ref->geometry.emissives.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, emissives);
     VUPDT_Emissives(emissives);
     return TRUE;
 }
 
 BOOL VINIT_Aliases(VulkanDataBuffer* aliases) {
-    size_t arrsize = sizeof(EmissionAlias) * g_vinit_renderer_ref->geometry.aliases.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        aliases);
+    CreateStorageBuffer(sizeof(EmissionAlias) * g_vinit_renderer_ref->geometry.aliases.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, aliases);
     VUPDT_Aliases(aliases);
     return TRUE;
 }
 
 BOOL VINIT_Materials(VulkanDataBuffer* materials) {
-    size_t arrsize = sizeof(SurfaceMaterial) * g_vinit_renderer_ref->geometry.materials.maxsize;
-    arrsize = arrsize > 0 ? arrsize : 1;
-    VUTIL_CreateBuffer(
-        arrsize,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        materials);
+    CreateStorageBuffer(sizeof(SurfaceMaterial) * g_vinit_renderer_ref->geometry.materials.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, materials);
     VUPDT_Materials(materials);
     return TRUE;
 }

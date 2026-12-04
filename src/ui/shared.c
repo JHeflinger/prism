@@ -63,27 +63,25 @@ static int add_object_popup_stage_0(size_t x, size_t y, size_t w, size_t h) {
     return -1;
 }
 
-static int add_obj_popup_stage_0(size_t x, size_t y, size_t w, size_t h) {
-    const char* filepath = GetOpenFile("obj");
-    if (filepath && !LoadOBJ(filepath)) {
-        logerror("Unable to load obj file \"%s\"", filepath);
+static void OpenAndLoad(const char* ext, BOOL (*load)(const char*)) {
+    const char* filepath = GetOpenFile(ext);
+    if (filepath && !load(filepath)) {
+        logerror("Unable to load %s file \"%s\"", ext, filepath);
     }
+}
+
+static int add_obj_popup_stage_0(size_t x, size_t y, size_t w, size_t h) {
+    OpenAndLoad("obj", LoadOBJ);
     return 0;
 }
 
 static int add_fbx_popup_stage_0(size_t x, size_t y, size_t w, size_t h) {
-    const char* filepath = GetOpenFile("fbx");
-    if (filepath && !LoadFBX(filepath)) {
-        logerror("Unable to load fbx file \"%s\"", filepath);
-    }
+    OpenAndLoad("fbx", LoadFBX);
     return 0;
 }
 
 static int add_ply_popup_stage_0(size_t x, size_t y, size_t w, size_t h) {
-    const char* filepath = GetOpenFile("ply");
-    if (filepath && !LoadPLY(filepath)) {
-        logerror("Unable to load ply file \"%s\"", filepath);
-    }
+    OpenAndLoad("ply", LoadPLY);
     return 0;
 }
 

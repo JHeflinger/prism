@@ -120,124 +120,71 @@ void VUPDT_Simulation(VulkanFluidSimulation* vfs) {
         VK_FORMAT_R32_SFLOAT);
 }
 
+// uploads a scene arraylist into its device buffer and marks the buffer for acquisition on the next frame
+static void UploadSceneList(const void* data, size_t stride, size_t size, size_t maxsize, VkBuffer buffer, uint32_t pending) {
+    if (stride * maxsize == 0) return;
+    if (!VUTIL_AsyncCopyHostToBuffer((void*)data, stride * size, stride * maxsize, buffer)) return;
+    PENDING(pending);
+}
+
 void VUPDT_Transforms(VulkanDataBuffer* transforms) {
-    if (sizeof(MeshDescriptor) * g_vupdt_renderer_ref->geometry.meshes.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.meshes.data,
-        sizeof(MeshDescriptor) * g_vupdt_renderer_ref->geometry.meshes.size,
-        sizeof(MeshDescriptor) * g_vupdt_renderer_ref->geometry.meshes.maxsize,
-        transforms->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_TRANSFORMS);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.meshes.data, sizeof(MeshDescriptor), g_vupdt_renderer_ref->geometry.meshes.size,
+        g_vupdt_renderer_ref->geometry.meshes.maxsize, transforms->buffer, TRANSFER_ACQUIRE_TRANSFORMS);
 }
 
 void VUPDT_Skins(VulkanDataBuffer* skins) {
-    if (sizeof(VertexSkin) * g_vupdt_renderer_ref->geometry.skins.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.skins.data,
-        sizeof(VertexSkin) * g_vupdt_renderer_ref->geometry.skins.size,
-        sizeof(VertexSkin) * g_vupdt_renderer_ref->geometry.skins.maxsize,
-        skins->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_SKINS);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.skins.data, sizeof(VertexSkin), g_vupdt_renderer_ref->geometry.skins.size,
+        g_vupdt_renderer_ref->geometry.skins.maxsize, skins->buffer, TRANSFER_ACQUIRE_SKINS);
 }
 
 void VUPDT_Poses(VulkanDataBuffer* poses) {
-    if (sizeof(mat4) * g_vupdt_renderer_ref->geometry.poses.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.poses.data,
-        sizeof(mat4) * g_vupdt_renderer_ref->geometry.poses.size,
-        sizeof(mat4) * g_vupdt_renderer_ref->geometry.poses.maxsize,
-        poses->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_POSES);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.poses.data, sizeof(mat4), g_vupdt_renderer_ref->geometry.poses.size,
+        g_vupdt_renderer_ref->geometry.poses.maxsize, poses->buffer, TRANSFER_ACQUIRE_POSES);
 }
 
 void VUPDT_Lights(VulkanDataBuffer* lights) {
-    if (sizeof(SceneLight) * g_vupdt_renderer_ref->geometry.lights.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.lights.data,
-        sizeof(SceneLight) * g_vupdt_renderer_ref->geometry.lights.size,
-        sizeof(SceneLight) * g_vupdt_renderer_ref->geometry.lights.maxsize,
-        lights->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_LIGHTS);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.lights.data, sizeof(SceneLight), g_vupdt_renderer_ref->geometry.lights.size,
+        g_vupdt_renderer_ref->geometry.lights.maxsize, lights->buffer, TRANSFER_ACQUIRE_LIGHTS);
 }
 
 void VUPDT_Normals(VulkanTransformables* normals) {
-    if (sizeof(vec4) * g_vupdt_renderer_ref->geometry.normals.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.normals.data,
-        sizeof(vec4) * g_vupdt_renderer_ref->geometry.normals.size,
-        sizeof(vec4) * g_vupdt_renderer_ref->geometry.normals.maxsize,
-        normals->original.buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_NORMALS);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.normals.data, sizeof(vec4), g_vupdt_renderer_ref->geometry.normals.size,
+        g_vupdt_renderer_ref->geometry.normals.maxsize, normals->original.buffer, TRANSFER_ACQUIRE_NORMALS);
 }
 
 void VUPDT_UVs(VulkanDataBuffer* uvs) {
-    if (sizeof(vec2) * g_vupdt_renderer_ref->geometry.uvs.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.uvs.data,
-        sizeof(vec2) * g_vupdt_renderer_ref->geometry.uvs.size,
-        sizeof(vec2) * g_vupdt_renderer_ref->geometry.uvs.maxsize,
-        uvs->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_UVS);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.uvs.data, sizeof(vec2), g_vupdt_renderer_ref->geometry.uvs.size,
+        g_vupdt_renderer_ref->geometry.uvs.maxsize, uvs->buffer, TRANSFER_ACQUIRE_UVS);
 }
 
 void VUPDT_Vertices(VulkanTransformables* vertices) {
-    if (sizeof(vec4) * g_vupdt_renderer_ref->geometry.vertices.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.vertices.data,
-        sizeof(vec4) * g_vupdt_renderer_ref->geometry.vertices.size,
-        sizeof(vec4) * g_vupdt_renderer_ref->geometry.vertices.maxsize,
-        vertices->original.buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_VERTICES);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.vertices.data, sizeof(vec4), g_vupdt_renderer_ref->geometry.vertices.size,
+        g_vupdt_renderer_ref->geometry.vertices.maxsize, vertices->original.buffer, TRANSFER_ACQUIRE_VERTICES);
 }
 
 void VUPDT_Triangles(VulkanDataBuffer* triangles) {
-    if (sizeof(Triangle) * g_vupdt_renderer_ref->geometry.triangles.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.triangles.data,
-        sizeof(Triangle) * g_vupdt_renderer_ref->geometry.triangles.size,
-        sizeof(Triangle) * g_vupdt_renderer_ref->geometry.triangles.maxsize,
-        triangles->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_TRIANGLES);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.triangles.data, sizeof(Triangle), g_vupdt_renderer_ref->geometry.triangles.size,
+        g_vupdt_renderer_ref->geometry.triangles.maxsize, triangles->buffer, TRANSFER_ACQUIRE_TRIANGLES);
 }
 
 void VUPDT_Splats(VulkanSplats* splats) {
-    if (sizeof(GaussianSplat) * g_vupdt_renderer_ref->geometry.splats.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.splats.data,
-        sizeof(GaussianSplat) * g_vupdt_renderer_ref->geometry.splats.size,
-        sizeof(GaussianSplat) * g_vupdt_renderer_ref->geometry.splats.maxsize,
-        splats->original.buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_SPLATS);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.splats.data, sizeof(GaussianSplat), g_vupdt_renderer_ref->geometry.splats.size,
+        g_vupdt_renderer_ref->geometry.splats.maxsize, splats->original.buffer, TRANSFER_ACQUIRE_SPLATS);
 }
 
 void VUPDT_Emissives(VulkanDataBuffer* emissives) {
-    if (sizeof(TriangleID) * g_vupdt_renderer_ref->geometry.emissives.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.emissives.data,
-        sizeof(TriangleID) * g_vupdt_renderer_ref->geometry.emissives.size,
-        sizeof(TriangleID) * g_vupdt_renderer_ref->geometry.emissives.maxsize,
-        emissives->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_EMISSIVES);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.emissives.data, sizeof(TriangleID), g_vupdt_renderer_ref->geometry.emissives.size,
+        g_vupdt_renderer_ref->geometry.emissives.maxsize, emissives->buffer, TRANSFER_ACQUIRE_EMISSIVES);
 }
 
 void VUPDT_Aliases(VulkanDataBuffer* aliases) {
-    if (sizeof(EmissionAlias) * g_vupdt_renderer_ref->geometry.aliases.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.aliases.data,
-        sizeof(EmissionAlias) * g_vupdt_renderer_ref->geometry.aliases.size,
-        sizeof(EmissionAlias) * g_vupdt_renderer_ref->geometry.aliases.maxsize,
-        aliases->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_ALIASES);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.aliases.data, sizeof(EmissionAlias), g_vupdt_renderer_ref->geometry.aliases.size,
+        g_vupdt_renderer_ref->geometry.aliases.maxsize, aliases->buffer, TRANSFER_ACQUIRE_ALIASES);
 }
 
 void VUPDT_Materials(VulkanDataBuffer* materials) {
-    if (sizeof(SurfaceMaterial) * g_vupdt_renderer_ref->geometry.materials.maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer(
-        g_vupdt_renderer_ref->geometry.materials.data,
-        sizeof(SurfaceMaterial) * g_vupdt_renderer_ref->geometry.materials.size,
-        sizeof(SurfaceMaterial) * g_vupdt_renderer_ref->geometry.materials.maxsize,
-        materials->buffer)) return;
-    PENDING(TRANSFER_ACQUIRE_MATERIALS);
+    UploadSceneList(g_vupdt_renderer_ref->geometry.materials.data, sizeof(SurfaceMaterial), g_vupdt_renderer_ref->geometry.materials.size,
+        g_vupdt_renderer_ref->geometry.materials.maxsize, materials->buffer, TRANSFER_ACQUIRE_MATERIALS);
 }
 
 void VUPDT_RecordCommand(VkCommandBuffer command) {
@@ -345,6 +292,10 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         if (i >= nativeshaders) invocations = g_vupdt_renderer_ref->externals.data[i - nativeshaders].invocations;
 
         if ((1u << i) & VERTEX_SHADER_FLAG) {
+            // vertex.comp also applies mesh descriptors to gaussian splats, but only when the acceleration structure
+            // is being rebuilt (splats or descriptors changed) since the transformed splats are otherwise unchanged
+            // the triangle pass transforms normals (they have their own index space) and refreshes the triangle to mesh
+            // links - those can only change when the bvh is rebuilt, so without normals it only runs then
             uint32_t nverts = (uint32_t)g_vupdt_renderer_ref->geometry.vertices.size;
             BOOL triangle_pass = g_vupdt_renderer_ref->geometry.normals.size > 0 || queue_update_splats_bvh;
             uint32_t ntris = triangle_pass ? (uint32_t)g_vupdt_renderer_ref->geometry.triangles.size : 0;

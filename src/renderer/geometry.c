@@ -75,11 +75,6 @@ typedef struct {
 } CornerEdge;
 
 typedef struct {
-    uint32_t v1;
-    uint32_t v2;
-} IndexPair;
-
-typedef struct {
     vec3 position;
     uint32_t index;
 } WeldKey;
@@ -93,12 +88,6 @@ typedef struct {
     vec3 position;
 } CollapseTarget;
 
-static uint64_t hash_indexpair(IndexPair ip) {
-    return ez_hash_uint64_t(((uint64_t)ip.v1 << 32) | ip.v2);
-}
-
-DECLARE_HASHMAP(IndexPair, uint32_t, Edge);
-IMPL_HASHMAP(IndexPair, uint32_t, Edge, hash_indexpair);
 DECLARE_ARRLIST(QuadricError);
 IMPL_ARRLIST(QuadricError);
 DECLARE_PQUEUE(CollapseTarget);
@@ -332,6 +321,8 @@ static int CompareWeldKeys(const void* a, const void* b) {
     return x->index < y->index ? -1 : (x->index > y->index);
 }
 
+// topology only cares about connectivity: vertices split at uv/normal seams are welded back together, triangles that
+// collapse onto a repeated vertex are dropped and vertices nothing uses go away. returns how many of each changed
 static void PrepareManifoldInput(ARRLIST_vec4* vertices, ARRLIST_Triangle* triangles, size_t* welded, size_t* degenerate, size_t* unused) {
     size_t n = vertices->size;
     WeldKey* keys = EZ_MINALLOC(n > 0 ? n : 1, sizeof(WeldKey));
@@ -490,20 +481,22 @@ ManifoldMesh GenerateManifoldMesh(const ARRLIST_vec4 vertices, const ARRLIST_vec
         glm_vec3_normalize(mesh.vertices.data[i].normal);
     }
 
-    // step 4: calculate edges and twins
-    HASHMAP_Edge map = { 0 };
+    // step 4: calculate edges and twins. a directed edge used by two faces (duplicate or degenerate faces, flipped
+    // winding, more than two faces on an edge) keeps only its first halfedge in the map, and only halfedges that own
+    // their map entry are paired - the rest stay borders, which IsManifoldValid then rejects
+    HASHMAP_EdgeIndex map = { 0 };
     size_t duplicates = 0;
     for (size_t i = 0; i < triangles.size*3; i++) {
-        IndexPair ip = { mesh.halfedges.data[i].vertex, mesh.halfedges.data[mesh.halfedges.data[i].next].vertex };
-        if (HASHMAP_Edge_has(&map, ip)) duplicates++;
-        else HASHMAP_Edge_set(&map, ip, i);
+        Edge ip = { mesh.halfedges.data[i].vertex, mesh.halfedges.data[mesh.halfedges.data[i].next].vertex };
+        if (HASHMAP_EdgeIndex_has(&map, ip)) duplicates++;
+        else HASHMAP_EdgeIndex_set(&map, ip, i);
     }
     if (duplicates > 0) logerror("%zu halfedges repeat an edge in the same direction - the mesh is not manifold or not consistently wound", duplicates);
     for (size_t i = 0; i < triangles.size*3; i++) {
-        IndexPair ip = { mesh.halfedges.data[i].vertex, mesh.halfedges.data[mesh.halfedges.data[i].next].vertex };
-        IndexPair rev = { ip.v2, ip.v1 };
-        if (ip.v1 == ip.v2 || HASHMAP_Edge_get(&map, ip) != i || !HASHMAP_Edge_has(&map, rev)) continue;
-        mesh.halfedges.data[i].twin = HASHMAP_Edge_get(&map, rev);
+        Edge ip = { mesh.halfedges.data[i].vertex, mesh.halfedges.data[mesh.halfedges.data[i].next].vertex };
+        Edge rev = { ip.b, ip.a };
+        if (ip.a == ip.b || HASHMAP_EdgeIndex_get(&map, ip) != i || !HASHMAP_EdgeIndex_has(&map, rev)) continue;
+        mesh.halfedges.data[i].twin = HASHMAP_EdgeIndex_get(&map, rev);
     }
     size_t nedges = 0;
     for (size_t i = 0; i < triangles.size*3; i++) {
@@ -525,7 +518,7 @@ ManifoldMesh GenerateManifoldMesh(const ARRLIST_vec4 vertices, const ARRLIST_vec
         mesh.sigma += glm_vec3_norm(dist);
         edgeind++;
     }
-    HASHMAP_Edge_clear(&map);
+    HASHMAP_EdgeIndex_clear(&map);
     mesh.sigma = (mesh.sigma / ((float)(mesh.edges.size) + 1e-6)) * 2.0f;
 
     return mesh;
@@ -833,37 +826,6 @@ void DirectedEdgeCollapse(ManifoldMesh* manifold, uint32_t edge, vec3 position) 
     manifold->edges.data[e4].halfedge = (uint32_t)-1;
 }
 
-void SaveManifoldOBJ(const char* path, ManifoldMesh* manifold) {
-    FILE* file = fopen(path, "w");
-    if (file == NULL) {
-        logerror("Unable to open file");
-        return;
-    }
-    uint32_t* vertex_remapping = EZ_ALLOC(manifold->vertices.size, sizeof(uint32_t));
-    size_t new_v_ind = 1;
-    for (size_t i = 0; i < manifold->vertices.size; i++) {
-        if (manifold->vertices.data[i].halfedge == (uint32_t)-1) {
-            vertex_remapping[i] = (uint32_t)-1;
-        } else {
-            vertex_remapping[i] = new_v_ind++;
-            ManifoldVertex v = manifold->vertices.data[i];
-            fprintf(file, "v %.6f %.6f %.6f\n", v.position[0], v.position[1], v.position[2]);
-        }
-    }
-    for (size_t i = 0; i < manifold->faces.size; i++) {
-        uint32_t he = manifold->faces.data[i].halfedge;
-        if (he != (uint32_t)-1) {
-            uint32_t v1, v2, v3;
-            v1 = vertex_remapping[manifold->halfedges.data[he].vertex];
-            v2 = vertex_remapping[manifold->halfedges.data[manifold->halfedges.data[he].next].vertex];
-            v3 = vertex_remapping[manifold->halfedges.data[manifold->halfedges.data[manifold->halfedges.data[he].next].next].vertex];
-            fprintf(file, "f %u %u %u\n", (unsigned int)v1, (unsigned int)v2, (unsigned int)v3);
-        }
-    }
-    EZ_FREE(vertex_remapping);
-    fclose(file);
-}
-
 // the live vertices and faces of a manifold as a compact mesh (local vertex indices, face materials, no normals or uvs)
 void ManifoldToMesh(const ManifoldMesh* manifold, ARRLIST_vec4* vertices, ARRLIST_Triangle* triangles) {
     ARRLIST_vec4_wipe(vertices);
@@ -1085,38 +1047,6 @@ void SerialSimplify(ManifoldMesh* manifold, size_t reduction) {
     PQUEUE_CollapseTarget_clear(&pq);
     ARRLIST_PQPAIR_CollapseTarget_clear(&errors);
     ARRLIST_QuadricError_clear(&qs);
-}
-
-void SerialFilter(ManifoldMesh* manifold, float smoothing) {
-    ARRLIST_float deltas = { 0 };
-    ARRLIST_float_zero(&deltas, manifold->vertices.size);
-    for (size_t i = 0; i < manifold->vertices.size; i++) {
-        float normalizer = 0.0f;
-        float sum = 0.0f;
-        uint32_t start = manifold->vertices.data[i].halfedge;
-        uint32_t curr = start;
-        do {
-            uint32_t twin = manifold->halfedges.data[curr].twin;
-            uint32_t vertex = manifold->halfedges.data[twin].vertex;
-            vec3 d;
-            glm_vec3_sub(manifold->vertices.data[vertex].position, manifold->vertices.data[i].position, d);
-            float d2 = glm_vec3_norm2(d);
-            float height = glm_vec3_dot(manifold->vertices.data[i].normal, d);
-            float wc = exp(-d2 / (2.0f * manifold->sigma * manifold->sigma));
-            float ws = exp(-(height*height) / (2.0f * smoothing * smoothing));
-            float w = wc * ws;
-            sum += w * height;
-            normalizer += w;
-            curr = manifold->halfedges.data[twin].next;
-        } while (curr != start);
-        deltas.data[i] = sum / normalizer;
-    }
-    for (size_t i = 0; i < manifold->vertices.size; i++) {
-        vec3 n;
-        glm_vec3_scale(manifold->vertices.data[i].normal, deltas.data[i], n);
-        glm_vec3_add(manifold->vertices.data[i].position, n, manifold->vertices.data[i].position);
-    }
-    ARRLIST_float_clear(&deltas);
 }
 
 void SerialRemesh(ManifoldMesh* manifold, float nudge) {

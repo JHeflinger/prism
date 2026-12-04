@@ -27,10 +27,6 @@ Renderer* RawRendererRef() {
     return &g_renderer;
 }
 
-PipelineFlags GetPipelineFlags() {
-    return RendererCamera()->config.flags;
-}
-
 void SetPipelineFlags(PipelineFlags flags) {
     RendererCamera()->config.flags = flags;
 }

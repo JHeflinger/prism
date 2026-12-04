@@ -92,14 +92,12 @@ void FitCamera() {
     RendererCamera()->core = camera;
 }
 
-void ReorientCamera() {
-    for (int i = 0; i < 3; i++) {
-        float sign = RendererCamera()->core.up[i] > 0 ? 1.0f : (RendererCamera()->core.up[i] < 0 ? -1.0f : 0.0f);
-        RendererCamera()->core.look[i] += sign*1e-6f;
-    }
-    RendererCamera()->core.up[0] = 0;
-    RendererCamera()->core.up[1] = 1;
-    RendererCamera()->core.up[2] = 0;
+// puts the active camera back at the default framing, keeping its projection mode
+void ResetCamera() {
+    SimpleCamera* core = &(RendererCamera()->core);
+    BOOL ortho = core->ortho;
+    *core = DefaultCamera().core;
+    core->ortho = ortho;
 }
 
 size_t SubmitCamera(SceneCamera camera) {

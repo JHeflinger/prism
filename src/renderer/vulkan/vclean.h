@@ -53,8 +53,6 @@ void VCLEAN_RenderContext(VulkanRenderContext* context);
 
 void VCLEAN_Bridge(VulkanDataBuffer* bridges);
 
-void VCLEAN_OverlayBridge(VulkanDataBuffer* bridges);
-
 void VCLEAN_Scheduler(VulkanScheduler* scheduler);
 
 void VCLEAN_Transfer(VulkanTransfer* transfer);

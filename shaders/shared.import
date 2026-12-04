@@ -428,6 +428,7 @@ export SceneLightDef {
         uint mode;
         float projsize; // world space width of a directional projector
         float rotation; // roll of a projector, yaw of an environment map
+        float size; // radius of a point/spot light, angular diameter in degrees of a directional light
     }
 }
 

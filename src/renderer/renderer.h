@@ -1,6 +1,7 @@
 #ifndef RENDERER_H
 #define RENDERER_H
 
+// the scene api is split by domain - including renderer.h still brings all of it in
 #include "renderer/camera.h"
 #include "renderer/light.h"
 #include "renderer/material.h"
@@ -12,8 +13,6 @@
 #include "renderer/animation.h"
 
 Renderer* RawRendererRef();
-
-PipelineFlags GetPipelineFlags();
 
 void SetPipelineFlags(PipelineFlags flags);
 

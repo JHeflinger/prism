@@ -17,15 +17,11 @@ void EdgeCollapse(ManifoldMesh* manifold, uint32_t edge);
 
 void DirectedEdgeCollapse(ManifoldMesh* manifold, uint32_t edge, vec3 position);
 
-void SaveManifoldOBJ(const char* path, ManifoldMesh* manifold);
-
 void ManifoldToMesh(const ManifoldMesh* manifold, ARRLIST_vec4* vertices, ARRLIST_Triangle* triangles);
 
 void SerialSubdivide(ManifoldMesh* manifold);
 
 void SerialSimplify(ManifoldMesh* manifold, size_t reduction);
-
-void SerialFilter(ManifoldMesh* manifold, float smoothing);
 
 void SerialRemesh(ManifoldMesh* manifold, float nudge);
 

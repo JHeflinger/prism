@@ -32,12 +32,6 @@ static size_t RemoveFlaggedTriangles(const uint8_t* doomed) {
     return removed;
 }
 
-void GetVertex(size_t index, vec3 out) {
-    Geometry* geo = RendererGeometry();
-    EZ_ASSERT(index < geo->vertices.size, "Vertex does not exist for requested index");
-    glm_vec3_copy(geo->vertices.data[index], out);
-}
-
 float* VertexReference(VertexID vertex) {
     Geometry* geo = RendererGeometry();
     EZ_ASSERT(vertex < geo->vertices.size, "Vertex reference does not exist for requested index");

@@ -191,6 +191,17 @@ vec3 env_sample(SceneLight light, out float pdf) {
     return tex_rotate_y(d, light.rotation);
 }
 
+// uniform direction inside the cone around axis with the given cosine of its half angle
+vec3 sample_cone(vec3 axis, float cosmax) {
+    float cost = 1.0 - random() * (1.0 - cosmax);
+    float sint = sqrt(max(0.0, 1.0 - cost * cost));
+    float phi = 2.0 * PI * random();
+    vec3 u;
+    vec3 v;
+    light_basis(axis, 0.0, u, v);
+    return normalize(axis * cost + (u * cos(phi) + v * sin(phi)) * sint);
+}
+
 bool scene_light(uint i, vec3 pos, out vec3 incoming, out float dist, out vec3 radiance, out float pdf) {
     SceneLight light = lightIn[i];
     pdf = 1.0;
@@ -218,6 +229,17 @@ bool scene_light(uint i, vec3 pos, out vec3 incoming, out float dist, out vec3 r
         dist = FLTMAX;
     }
     radiance = light.color * falloff * light_projection(light, pos, incoming);
+    // a light with size is a sphere (or a sun disc) - aiming each shadow ray at a random point of it softens the
+    // shadow in proportion to how far the receiver is from the occluder. intensity stays the same as the delta light
+    if (light.size > 0.0) {
+        if (dist == FLTMAX) {
+            incoming = sample_cone(incoming, cos(radians(min(light.size, 179.0) * 0.5)));
+        } else if (dist > light.size) {
+            incoming = sample_cone(incoming, sqrt(1.0 - (light.size * light.size) / (dist * dist)));
+            float b = dot(to_light, incoming);
+            dist = b - sqrt(max(b * b - dist * dist + light.size * light.size, 0.0)); // to the near side of the sphere
+        }
+    }
     return true;
 }
 

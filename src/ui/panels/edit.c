@@ -207,6 +207,10 @@ static void DrawEditLight(SceneLight* lref, char* name, float width, float heigh
     edited |= UIDragFloat(&(lref->penumbra), 0, 1.0f, 0.01f, sboxwidth);
     UIColumnHeader("Opening Angle", LEFT_COLUMN_WIDTH);
     edited |= UIDragFloat(&(lref->angle), 0, FLT_MAX, 0.1f, sboxwidth);
+    if (light_type != 3) {
+        UIColumnHeader(light_type == 0 ? "Angular Size" : "Radius", LEFT_COLUMN_WIDTH);
+        edited |= UIDragFloat(&(lref->size), 0.0f, light_type == 0 ? 179.0f : FLT_MAX, light_type == 0 ? 0.05f : 0.01f, sboxwidth);
+    }
     UIMoveCursor(0, 15);
     UIDividerLabeled(width, "Texture");
     UIMoveCursor(0, 5);
@@ -401,28 +405,25 @@ static size_t DropdownSelectBoneParent(void* data, size_t index, BOOL cancel) {
     return p < anim->skeleton.bonecount ? p + 1 : 0;
 }
 
-static size_t DropdownSelectIKTarget(void* data, size_t index, BOOL cancel) {
+// shared body for the ik target/pole dropdowns - index 0 is "none", the rest are bones
+static size_t DropdownSelectIKBone(void* data, size_t index, BOOL cancel, BOOL pole) {
     MeshAnimation* anim = RigActive();
     size_t c = (size_t)data;
     if (!anim || c >= anim->numik) return 0;
-    IKConstraint* ik = &(anim->ik[c]);
+    uint32_t* slot = pole ? &(anim->ik[c].pole) : &(anim->ik[c].target);
     if (index != (size_t)-1 && !cancel) {
-        ik->target = index == 0 ? IK_NO_BONE : (uint32_t)(index - 1);
+        *slot = index == 0 ? IK_NO_BONE : (uint32_t)(index - 1);
         anim->dirty = TRUE;
     }
-    return ik->target < anim->skeleton.bonecount ? ik->target + 1 : 0;
+    return *slot < anim->skeleton.bonecount ? *slot + 1 : 0;
+}
+
+static size_t DropdownSelectIKTarget(void* data, size_t index, BOOL cancel) {
+    return DropdownSelectIKBone(data, index, cancel, FALSE);
 }
 
 static size_t DropdownSelectIKPole(void* data, size_t index, BOOL cancel) {
-    MeshAnimation* anim = RigActive();
-    size_t c = (size_t)data;
-    if (!anim || c >= anim->numik) return 0;
-    IKConstraint* ik = &(anim->ik[c]);
-    if (index != (size_t)-1 && !cancel) {
-        ik->pole = index == 0 ? IK_NO_BONE : (uint32_t)(index - 1);
-        anim->dirty = TRUE;
-    }
-    return ik->pole < anim->skeleton.bonecount ? ik->pole + 1 : 0;
+    return DropdownSelectIKBone(data, index, cancel, TRUE);
 }
 
 static BOOL BoneButton(const char* label, float w) {
@@ -1067,95 +1068,56 @@ void FixDeleteEditTarget(EditType type, size_t index) {
     }
 }
 
-void SetEditCamera(size_t index) {
+// selects an edit target and clears any single element overlay selection left over from the previous one
+static void SelectEditTarget(EditType type, size_t index) {
+    DeselectEditTarget();
     g_item_selected = TRUE;
     g_edit_item_index = index;
-    g_edit_type = EDIT_CAMERA;
-    SetSelectedTriangle((TriangleID)-1);
-    SetSelectedVertex((VertexID)-1);
-    SetSelectedLight((LightID)-1);
+    g_edit_type = type;
+}
+
+void SetEditCamera(size_t index) {
+    SelectEditTarget(EDIT_CAMERA, index);
 }
 
 void SetEditMaterial(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_MATERIAL;
-    SetSelectedTriangle((TriangleID)-1);
-    SetSelectedVertex((VertexID)-1);
-    SetSelectedLight((LightID)-1);
+    SelectEditTarget(EDIT_MATERIAL, index);
 }
 
 void SetEditLight(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_LIGHT;
-    SetSelectedTriangle((TriangleID)-1);
-    SetSelectedVertex((VertexID)-1);
+    SelectEditTarget(EDIT_LIGHT, index);
     SetSelectedLight((LightID)index);
 }
 
 void SetEditTriangle(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_SINGLE_TRIANGLE;
-    SetSelectedVertex((VertexID)-1);
+    SelectEditTarget(EDIT_SINGLE_TRIANGLE, index);
     SetSelectedTriangle(index);
-    SetSelectedLight((LightID)-1);
 }
 
 void SetEditVertex(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_SINGLE_VERTEX;
-    SetSelectedTriangle((TriangleID)-1);
+    SelectEditTarget(EDIT_SINGLE_VERTEX, index);
     SetSelectedVertex(index);
-    SetSelectedLight((LightID)-1);
 }
 
 void SetEditForce(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_SINGLE_FORCE;
-    SetSelectedTriangle((TriangleID)-1);
-    SetSelectedVertex((VertexID)-1);
-    SetSelectedLight((LightID)-1);
+    SelectEditTarget(EDIT_SINGLE_FORCE, index);
 }
 
 void SetEditSource(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_SINGLE_SOURCE;
-    SetSelectedTriangle((TriangleID)-1);
-    SetSelectedVertex((VertexID)-1);
-    SetSelectedLight((LightID)-1);
+    SelectEditTarget(EDIT_SINGLE_SOURCE, index);
 }
 
 void SetEditMesh(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_MESH;
-    SetSelectedTriangle((TriangleID)-1);
-    SetSelectedVertex((VertexID)-1);
-    SetSelectedLight((LightID)-1);
+    SelectEditTarget(EDIT_MESH, index);
 }
 
 void SetEditTexture(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_TEXTURE;
+    SelectEditTarget(EDIT_TEXTURE, index);
     g_preview_level = 0;
-    SetSelectedTriangle((TriangleID)-1);
-    SetSelectedVertex((VertexID)-1);
-    SetSelectedLight((LightID)-1);
 }
 
 void SetEditBone(size_t index) {
-    g_item_selected = TRUE;
-    g_edit_item_index = index;
-    g_edit_type = EDIT_BONE;
-    SetSelectedTriangle((TriangleID)-1);
-    SetSelectedVertex((VertexID)-1);
-    SetSelectedLight((LightID)-1);
+    SelectEditTarget(EDIT_BONE, index);
 }
 
 void DeselectEditTarget() {

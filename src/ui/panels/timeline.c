@@ -2,6 +2,7 @@
 #include "renderer/animation.h"
 #include "renderer/renderer.h"
 #include "renderer/rig.h"
+#include "renderer/rmath.h"
 #include "ui/panels/edit.h"
 #include "ui/shared.h"
 #include <ui/extra.h>
@@ -74,11 +75,6 @@ static size_t g_key_start[MAX_BONES + 1];
 static size_t g_key_count[MAX_BONES + 1];
 static CacheKey g_cache = { 0 };
 static BOOL g_dope_hovered = FALSE;
-
-static int CompareFloatAscImpl(const void* a, const void* b) {
-    float x = *(const float*)a, y = *(const float*)b;
-    return x < y ? -1 : (x > y ? 1 : 0);
-}
 
 static int CompareKeyRef(size_t bone, float ticks, const KeyRef* r) {
     if (bone != r->bone) return bone < r->bone ? -1 : 1;
@@ -200,7 +196,7 @@ static void RefreshKeyCache(MeshAnimation* anim) {
     size_t bonekeys = used;
     float* times = EZ_ALLOC(bonekeys + 1, sizeof(float));
     for (size_t i = 0; i < bonekeys; i++) times[i] = g_keys[i].ticks;
-    qsort(times, bonekeys, sizeof(float), CompareFloatAscImpl);
+    qsort(times, bonekeys, sizeof(float), CompareFloatAsc);
     g_key_start[MAX_BONES] = used;
     for (size_t i = 0; i < bonekeys; i++) {
         if (g_key_count[MAX_BONES] > 0 && fabsf(times[i] - g_keys[used - 1].ticks) < KEY_TIME_EPSILON) continue;

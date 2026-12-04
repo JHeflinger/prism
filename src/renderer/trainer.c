@@ -1379,18 +1379,6 @@ BOOL EvaluateTrainerPSNR(Trainer* t, double* psnr) {
     return TRUE;
 }
 
-BOOL LossAndGradients(Trainer* t, uint32_t view, double* loss, float* grads) {
-    tgpu_begin(&t->gpu);
-    RecordForward(t, view);
-    RecordLossAndBackward(t, view);
-    if (tgpu_submit(&t->gpu)) return FALSE;
-    if (!ReadLoss(t, loss, NULL, NULL)) return FALSE;
-    if (grads && tgpu_download(&t->gpu, &t->buffers.grads, 0, grads, (VkDeviceSize)t->count * PSTRIDE * 4)) return FALSE;
-    tgpu_begin(&t->gpu);
-    tgpu_fill(&t->gpu, &t->buffers.dens, 0, t->buffers.dens.size, 0);
-    return tgpu_submit(&t->gpu) == 0;
-}
-
 TrainingSceneConfig TrainingSceneDefaultConfig() {
     TrainingSceneConfig c = { 0 };
     c.views = 48;
@@ -1533,10 +1521,4 @@ float TrainingSceneProgress() {
 
 const char* TrainingSceneStatus() {
     return g_job.status;
-}
-
-BOOL TrainingSceneRunBlocking(const TrainingSceneConfig* config) {
-    if (!TrainingSceneStart(config)) return FALSE;
-    while (TrainingSceneTick(0.25)) {}
-    return g_job.phase == TRAINSCENE_DONE;
 }

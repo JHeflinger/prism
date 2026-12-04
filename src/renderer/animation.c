@@ -38,20 +38,6 @@ static uint64_t g_key_revision = 1;
 static KeyInterpolation g_default_interp = KEY_INTERP_SMOOTH;
 static const char* g_interp_labels[KEY_INTERP_COUNT] = { "Linear", "Constant", "Smooth" };
 
-__attribute__((noinline)) static void BlobCopy(void* dst, const void* src, size_t size) { // use this to maintain 8 byte alignment
-    memcpy(dst, src, size);
-}
-
-static void M4Copy(void* dst, const void* src) {
-    BlobCopy(dst, src, sizeof(mat4));
-}
-
-static void M4Head(const mat4 m, vec3 out) {
-    out[0] = m[3][0];
-    out[1] = m[3][1];
-    out[2] = m[3][2];
-}
-
 static void QuatCopy(void* dst, const void* src) {
     BlobCopy(dst, src, sizeof(float) * 4);
 }
@@ -331,12 +317,6 @@ static void RotateAroundAxis(vec3 point, const vec3 origin, const vec3 axis, flo
     glm_vec3_add((float*)origin, rel, point);
 }
 
-static float SignedAngle(const vec3 a, const vec3 b, const vec3 axis) {
-    vec3 c;
-    glm_vec3_cross((float*)a, (float*)b, c);
-    return atan2f(glm_vec3_dot(c, (float*)axis), glm_vec3_dot((float*)a, (float*)b));
-}
-
 static void SolveIK(const Skeleton* sk, const IKConstraint* ik, const size_t* order, size_t n, mat4* local, mat4* global) {
     size_t count = sk->bonecount;
     if (ik->bone >= count || ik->target >= count || ik->target == ik->bone) return;
@@ -586,19 +566,9 @@ static void AddUniqueTime(float* times, size_t* count, float t) {
     times[(*count)++] = t;
 }
 
-static int CompareFloat(const void* a, const void* b) {
-    float x = *(const float*)a, y = *(const float*)b;
-    return x < y ? -1 : (x > y ? 1 : 0);
-}
-
 static void AddUniqueTick(float* times, size_t* n, size_t cap, float t) {
     for (size_t i = 0; i < *n; i++) if (fabsf(times[i] - t) < KEY_TIME_EPSILON) return;
     if (*n < cap) times[(*n)++] = t;
-}
-
-static int CompareTicks(const void* a, const void* b) {
-    float x = *(const float*)a, y = *(const float*)b;
-    return x < y ? -1 : (x > y ? 1 : 0);
 }
 
 static void BakeImportedChannel(const Bone* bone, Animation* clip) {
@@ -614,7 +584,7 @@ static void BakeImportedChannel(const Bone* bone, Animation* clip) {
     }
     AddUniqueTick(times, &n, cap, 0.0f);
     if (n < 2) AddUniqueTick(times, &n, cap, clip->duration > KEY_TIME_EPSILON ? clip->duration : 1.0f);
-    qsort(times, n, sizeof(float), CompareTicks);
+    qsort(times, n, sizeof(float), CompareFloatAsc);
     ARRLIST_Vec3Key positions = { 0 }, scales = { 0 };
     ARRLIST_QuatKey rotations = { 0 };
     versor prev = { 0, 0, 0, 1 };
@@ -672,26 +642,8 @@ BOOL BoneIsPosed(const MeshAnimation* anim, size_t bone) {
     return (anim->posed[bone / 32] >> (bone % 32)) & 1u;
 }
 
-void BoneBind(const MeshAnimation* anim, size_t bone, mat4 localbind, mat4 inversebind) {
-    if (localbind) M4Copy(localbind, anim->skeleton.bones[bone].localbind);
-    if (inversebind) M4Copy(inversebind, anim->skeleton.bones[bone].inversebind);
-}
-
 void BoneGlobal(const MeshAnimation* anim, size_t bone, mat4 out) {
     M4Copy(out, anim->globals[bone]);
-}
-
-void BoneLocal(const MeshAnimation* anim, size_t bone, mat4 out) {
-    M4Copy(out, anim->locals[bone]);
-}
-
-void BoneHeadTail(const MeshAnimation* anim, size_t bone, vec3 head, vec3 tail) {
-    mat4 g;
-    M4Copy(g, anim->globals[bone]);
-    vec3 t;
-    glm_vec3_copy((float*)anim->skeleton.bones[bone].tail, t);
-    M4Head(g, head);
-    glm_mat4_mulv3(g, t, 1.0f, tail);
 }
 
 void BoneCurrentPose(MeshAnimation* anim, size_t bone, BonePose* out) {
@@ -880,15 +832,6 @@ void KeysChanged() {
     g_key_revision++;
 }
 
-void AnimationMarkDirty(MeshAnimation* anim) {
-    anim->dirty = TRUE;
-}
-
-void AnimationMarkAllDirty() {
-    KeysChanged();
-    for (size_t i = 0; i < NumAnimations(); i++) AnimationReference(i)->dirty = TRUE;
-}
-
 AnimationTimeline* Timeline() {
     AnimationTimeline* t = &(RendererGeometry()->timeline);
     if (!(t->fps > 0.0f)) {
@@ -904,10 +847,6 @@ AnimationTimeline* Timeline() {
     if (!(t->speed > 0.0f)) t->speed = 1.0f;
     if (t->end < t->start) t->end = t->start;
     return t;
-}
-
-void TimelineSetFrame(float frame) {
-    Timeline()->frame = frame;
 }
 
 void TimelineStep(float frames) {
@@ -965,10 +904,6 @@ float AnimationTicksToFrame(const Animation* clip, float ticks) {
 Animation* CurrentClip(MeshAnimation* anim) {
     if (anim->current >= anim->animations.size) return NULL;
     return &(anim->animations.data[anim->current]);
-}
-
-float AnimationClipTime(MeshAnimation* anim) {
-    return anim->time;
 }
 
 float TimelineDT() {
@@ -1179,7 +1114,7 @@ BOOL ClipMakeEditable(MeshAnimation* anim, size_t index) {
         for (size_t i = 0; i < ch->positions.size; i++) AddUniqueTime(times, &nt, ch->positions.data[i].time);
         for (size_t i = 0; i < ch->rotations.size; i++) AddUniqueTime(times, &nt, ch->rotations.data[i].time);
         for (size_t i = 0; i < ch->scales.size; i++) AddUniqueTime(times, &nt, ch->scales.data[i].time);
-        qsort(times, nt, sizeof(float), CompareFloat);
+        qsort(times, nt, sizeof(float), CompareFloatAsc);
         ARRLIST_Vec3Key positions = { 0 }, scales = { 0 };
         ARRLIST_QuatKey rotations = { 0 };
         if (b != (size_t)-1) {
@@ -1328,18 +1263,6 @@ void KeyDelete(Animation* clip, const char* bone, float ticks) {
     ClipRecomputeDuration(clip);
 }
 
-BOOL KeyExists(Animation* clip, const char* bone, float ticks) {
-    if (!clip) return FALSE;
-    for (size_t k = 0; k < clip->channels.size; k++) {
-        BoneChannel* ch = &(clip->channels.data[k]);
-        if (bone && strcmp(ch->name, bone) != 0) continue;
-        for (size_t i = 0; i < ch->positions.size; i++) if (fabsf(ch->positions.data[i].time - ticks) < KEY_TIME_EPSILON) return TRUE;
-        for (size_t i = 0; i < ch->rotations.size; i++) if (fabsf(ch->rotations.data[i].time - ticks) < KEY_TIME_EPSILON) return TRUE;
-        for (size_t i = 0; i < ch->scales.size; i++) if (fabsf(ch->scales.data[i].time - ticks) < KEY_TIME_EPSILON) return TRUE;
-    }
-    return FALSE;
-}
-
 size_t KeyTimes(Animation* clip, const char* bone, float* out, size_t max) {
     if (!clip || max == 0) return 0;
     size_t total = 0;
@@ -1358,7 +1281,7 @@ size_t KeyTimes(Animation* clip, const char* bone, float* out, size_t max) {
         for (size_t i = 0; i < ch->rotations.size; i++) all[n++] = ch->rotations.data[i].time;
         for (size_t i = 0; i < ch->scales.size; i++) all[n++] = ch->scales.data[i].time;
     }
-    qsort(all, n, sizeof(float), CompareFloat);
+    qsort(all, n, sizeof(float), CompareFloatAsc);
     size_t count = 0;
     for (size_t i = 0; i < n && count < max; i++)
         if (count == 0 || fabsf(all[i] - out[count - 1]) >= KEY_TIME_EPSILON) out[count++] = all[i];

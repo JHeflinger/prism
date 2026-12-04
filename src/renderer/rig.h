@@ -179,8 +179,6 @@ BOOL RigBoneWorld(size_t bone, vec3 head, vec3 tail);
 
 BOOL RigBoneWorldAxes(size_t bone, vec3 axes[3]);
 
-size_t RigPickBone(const ViewProjection* vp, const vec2 mouse, float maxpx);
-
 BOOL RigBoneWorldOf(size_t animid, size_t bone, vec3 head, vec3 tail);
 
 BOOL RigBoneWorldAxesOf(size_t animid, size_t bone, vec3 axes[3]);

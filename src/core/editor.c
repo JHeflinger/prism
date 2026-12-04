@@ -127,10 +127,6 @@ ARRLIST_Panel* EditorSharedPanels() {
     return &g_shared_panels;
 }
 
-ARRLIST_UIConfig* EditorDefaultUIConfig() {
-    return &g_default_ui_config;
-}
-
 void RunEditor() {
     // Record memory status for clean check
     #ifndef PROD_BUILD

@@ -20,8 +20,6 @@ void OverrideTimelineDT(float dt);
 
 AnimationTimeline* Timeline();
 
-void TimelineSetFrame(float frame);
-
 void TimelineStep(float frames);
 
 void TimelineTogglePlay();
@@ -48,17 +46,11 @@ BOOL SkeletonIsDescendant(const Skeleton* skeleton, size_t bone, size_t ancestor
 
 size_t SkeletonFindBone(const Skeleton* skeleton, const char* name);
 
-void AnimationMarkDirty(MeshAnimation* anim);
-
 uint64_t KeyRevision();
 
 void KeysChanged();
 
-void AnimationMarkAllDirty();
-
 void AnimationEvaluateNow(size_t animid);
-
-float AnimationClipTime(MeshAnimation* anim);
 
 float AnimationFrameToTicks(const Animation* clip, float frame);
 
@@ -79,12 +71,6 @@ void BoneSetPose(MeshAnimation* anim, size_t bone, const BonePose* pose);
 void BoneClearOverride(MeshAnimation* anim, size_t bone);
 
 void BoneGlobal(const MeshAnimation* anim, size_t bone, mat4 out);
-
-void BoneLocal(const MeshAnimation* anim, size_t bone, mat4 out);
-
-void BoneBind(const MeshAnimation* anim, size_t bone, mat4 localbind, mat4 inversebind);
-
-void BoneHeadTail(const MeshAnimation* anim, size_t bone, vec3 head, vec3 tail);
 
 Animation* CurrentClip(MeshAnimation* anim);
 
@@ -109,8 +95,6 @@ void ClipFreeChannels(Animation* clip);
 void KeyInsert(MeshAnimation* anim, size_t bone, float frame, uint32_t channels);
 
 void KeyDelete(Animation* clip, const char* bone, float ticks);
-
-BOOL KeyExists(Animation* clip, const char* bone, float ticks);
 
 size_t KeyTimes(Animation* clip, const char* bone, float* out, size_t max);
 
