@@ -80,6 +80,11 @@ typedef struct {
 } IndexPair;
 
 typedef struct {
+    vec3 position;
+    uint32_t index;
+} WeldKey;
+
+typedef struct {
     mat4 Q;
 } QuadricError;
 
@@ -319,6 +324,64 @@ static BOOL IsValidCollapse(ManifoldMesh* manifold, uint32_t edge) {
     return numtouches <= 2;
 }
 
+static int CompareWeldKeys(const void* a, const void* b) {
+    const WeldKey* x = (const WeldKey*)a;
+    const WeldKey* y = (const WeldKey*)b;
+    for (int k = 0; k < 3; k++)
+        if (x->position[k] != y->position[k]) return x->position[k] < y->position[k] ? -1 : 1;
+    return x->index < y->index ? -1 : (x->index > y->index);
+}
+
+static void PrepareManifoldInput(ARRLIST_vec4* vertices, ARRLIST_Triangle* triangles, size_t* welded, size_t* degenerate, size_t* unused) {
+    size_t n = vertices->size;
+    WeldKey* keys = EZ_MINALLOC(n > 0 ? n : 1, sizeof(WeldKey));
+    uint32_t* canon = EZ_MINALLOC(n > 0 ? n : 1, sizeof(uint32_t));
+    uint32_t* remap = EZ_MINALLOC(n > 0 ? n : 1, sizeof(uint32_t));
+    for (size_t v = 0; v < n; v++) {
+        glm_vec3_copy(vertices->data[v], keys[v].position);
+        keys[v].index = (uint32_t)v;
+        remap[v] = (uint32_t)-1;
+    }
+    qsort(keys, n, sizeof(WeldKey), CompareWeldKeys);
+    *welded = 0;
+    for (size_t i = 0; i < n; i++) {
+        BOOL same = i > 0 && glm_vec3_eqv(keys[i].position, keys[i - 1].position);
+        canon[keys[i].index] = same ? canon[keys[i - 1].index] : keys[i].index; // the lowest index of equal positions
+        if (same) (*welded)++;
+    }
+    size_t kept = 0;
+    *degenerate = 0;
+    for (size_t t = 0; t < triangles->size; t++) {
+        Triangle tri = triangles->data[t];
+        tri.a = canon[tri.a];
+        tri.b = canon[tri.b];
+        tri.c = canon[tri.c];
+        if (tri.a == tri.b || tri.b == tri.c || tri.a == tri.c) {
+            (*degenerate)++;
+            continue;
+        }
+        remap[tri.a] = remap[tri.b] = remap[tri.c] = 0;
+        triangles->data[kept++] = tri;
+    }
+    triangles->size = kept;
+    size_t used = 0;
+    for (size_t v = 0; v < n; v++) {
+        if (remap[v] == (uint32_t)-1) continue;
+        remap[v] = (uint32_t)used;
+        glm_vec4_ucopy(vertices->data[v], vertices->data[used++]); // arraylist storage is not 16 byte aligned
+    }
+    *unused = n - *welded - used;
+    vertices->size = used;
+    for (size_t t = 0; t < triangles->size; t++) {
+        triangles->data[t].a = remap[triangles->data[t].a];
+        triangles->data[t].b = remap[triangles->data[t].b];
+        triangles->data[t].c = remap[triangles->data[t].c];
+    }
+    EZ_FREE(keys);
+    EZ_FREE(canon);
+    EZ_FREE(remap);
+}
+
 static BOOL RunManifoldOperation(size_t mesh, ManifoldOperation op, size_t faces, float nudge) {
     static const char* names[] = { "Subdivided", "Simplified", "Remeshed" };
     if (mesh >= NumMeshes()) return FALSE;
@@ -347,6 +410,11 @@ static BOOL RunManifoldOperation(size_t mesh, ManifoldOperation op, size_t faces
         ARRLIST_Triangle_add(&triangles, tri);
     }
     size_t before = triangles.size;
+    size_t welded, degenerate, dropped;
+    PrepareManifoldInput(&vertices, &triangles, &welded, &degenerate, &dropped);
+    if (welded + degenerate + dropped > 0)
+        loginfo("Prepared \"%s\": welded %zu seam vertices, dropped %zu degenerate triangles and %zu unused vertices",
+            MeshLabel(mesh), welded, degenerate, dropped);
     ManifoldMesh manifold = GenerateManifoldMesh(vertices, unused, triangles);
     BOOL ok = IsManifoldValid(&manifold);
     if (!ok) {
@@ -424,35 +492,38 @@ ManifoldMesh GenerateManifoldMesh(const ARRLIST_vec4 vertices, const ARRLIST_vec
 
     // step 4: calculate edges and twins
     HASHMAP_Edge map = { 0 };
+    size_t duplicates = 0;
     for (size_t i = 0; i < triangles.size*3; i++) {
         IndexPair ip = { mesh.halfedges.data[i].vertex, mesh.halfedges.data[mesh.halfedges.data[i].next].vertex };
-        HASHMAP_Edge_set(&map, ip, i);
+        if (HASHMAP_Edge_has(&map, ip)) duplicates++;
+        else HASHMAP_Edge_set(&map, ip, i);
     }
+    if (duplicates > 0) logerror("%zu halfedges repeat an edge in the same direction - the mesh is not manifold or not consistently wound", duplicates);
     for (size_t i = 0; i < triangles.size*3; i++) {
-        IndexPair ip = { mesh.halfedges.data[mesh.halfedges.data[i].next].vertex, mesh.halfedges.data[i].vertex };
-        if (HASHMAP_Edge_has(&map, ip)) {
-            uint32_t twin = HASHMAP_Edge_get(&map, ip);
-            mesh.halfedges.data[twin].twin = i;
-            mesh.halfedges.data[i].twin = twin;
-            HASHMAP_Edge_remove(&map, (IndexPair){ ip.v2, ip.v1 });
-        }
+        IndexPair ip = { mesh.halfedges.data[i].vertex, mesh.halfedges.data[mesh.halfedges.data[i].next].vertex };
+        IndexPair rev = { ip.v2, ip.v1 };
+        if (ip.v1 == ip.v2 || HASHMAP_Edge_get(&map, ip) != i || !HASHMAP_Edge_has(&map, rev)) continue;
+        mesh.halfedges.data[i].twin = HASHMAP_Edge_get(&map, rev);
     }
-    ARRLIST_ManifoldEdge_zero(&mesh.edges, map.size);
+    size_t nedges = 0;
+    for (size_t i = 0; i < triangles.size*3; i++) {
+        uint32_t twin = mesh.halfedges.data[i].twin;
+        if (twin == (uint32_t)-1 || twin < i) nedges++;
+    }
+    ARRLIST_ManifoldEdge_zero(&mesh.edges, nedges);
     size_t edgeind = 0;
     for (size_t i = 0; i < triangles.size*3; i++) {
-        IndexPair ip = { mesh.halfedges.data[i].vertex, mesh.halfedges.data[mesh.halfedges.data[i].next].vertex };
-        if (HASHMAP_Edge_has(&map, ip)) {
-            uint32_t he = HASHMAP_Edge_get(&map, ip);
-            mesh.edges.data[edgeind].halfedge = he;
-            mesh.halfedges.data[he].edge = edgeind;
-            if (mesh.halfedges.data[he].twin != (uint32_t)-1) mesh.halfedges.data[mesh.halfedges.data[he].twin].edge = edgeind; // borders have none
-            uint32_t v1 = mesh.halfedges.data[he].vertex;
-            uint32_t v2 = mesh.halfedges.data[mesh.halfedges.data[he].next].vertex;
-            vec3 dist;
-            glm_vec3_sub(mesh.vertices.data[v1].position, mesh.vertices.data[v2].position, dist);
-            mesh.sigma += glm_vec3_norm(dist);
-            edgeind++;
-        }
+        uint32_t twin = mesh.halfedges.data[i].twin;
+        if (twin != (uint32_t)-1 && twin > i) continue; // a pair becomes one edge, at its later halfedge
+        mesh.edges.data[edgeind].halfedge = i;
+        mesh.halfedges.data[i].edge = edgeind;
+        if (twin != (uint32_t)-1) mesh.halfedges.data[twin].edge = edgeind; // borders have none
+        uint32_t v1 = mesh.halfedges.data[i].vertex;
+        uint32_t v2 = mesh.halfedges.data[mesh.halfedges.data[i].next].vertex;
+        vec3 dist;
+        glm_vec3_sub(mesh.vertices.data[v1].position, mesh.vertices.data[v2].position, dist);
+        mesh.sigma += glm_vec3_norm(dist);
+        edgeind++;
     }
     HASHMAP_Edge_clear(&map);
     mesh.sigma = (mesh.sigma / ((float)(mesh.edges.size) + 1e-6)) * 2.0f;

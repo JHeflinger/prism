@@ -26,6 +26,7 @@ layout(binding = 10) readonly #import MaterialSSBODef;
 layout(binding = 11) readonly #import TransformsSSBODef;
 layout(binding = 12) readonly #import TextureSSBODef;
 layout(binding = 13) readonly #import UVSSBODef;
+layout(binding = 14) readonly #import TriangleMeshSSBODef;
 
 #import CreateSimpleRay
 #import LightGlyphSuite

@@ -221,6 +221,7 @@ typedef struct {
     VulkanDataBuffer boundingboxes;
     VulkanDataBuffer nodes;
     VulkanDataBuffer buckets;
+    VulkanDataBuffer meshlinks;
 } VulkanBVH;
 
 typedef struct {

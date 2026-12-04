@@ -32,6 +32,7 @@ layout(binding = 14) readonly #import SubsurfaceSSBODef;
 layout(binding = 15) #import OverlaySSBODef;
 layout(binding = 16) readonly #import TextureSSBODef;
 layout(binding = 17) readonly #import UVSSBODef;
+layout(binding = 18) readonly #import TriangleMeshSSBODef;
 
 #import CutViewport
 #import GBufferSuite
@@ -618,14 +619,16 @@ float g_sss_exit_exponent = 1.0;
 bool sss_find_object(uint tid, out SSSObject o) {
     o.base = 0u;
     uint n = sssIn[0];
+    uint mesh = surface_mesh(tid);
+    if (mesh == uint(-1)) return false;
     for (uint k = 0u; k < n; k++) {
         uint e = 4u + 8u * k;
-        if (sssIn[e + 4u] == 0u) continue;
+        if (sssIn[e + 3u] != mesh || sssIn[e + 4u] == 0u) continue;
         uint base = sssIn[e];
         uint tstart = sssIn[e + 5u];
         uint tcount = sssIn[base + SSSG_H_TCOUNT];
         if (tid < tstart || tid >= tstart + tcount) continue;
-        MeshDescriptor md = transformsIn[sssIn[e + 3u]];
+        MeshDescriptor md = transformsIn[mesh];
         if (md.disabled != 0u || md.tstart != tstart || md.tend == uint(-1) || md.tend - md.tstart + 1u != tcount) continue;
         o.base = base;
         o.bases = uvec3(sssIn[e], sssIn[e + 1u], sssIn[e + 2u]);

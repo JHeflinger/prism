@@ -633,6 +633,15 @@ BOOL VINIT_BVH(VulkanBVH* bvh) {
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         &(bvh->buckets));
 
+    // triangle to mesh links
+    arrsize = sizeof(uint32_t) * maxcount;
+    arrsize = arrsize > 0 ? arrsize : 1;
+    VUTIL_CreateBuffer(
+        arrsize,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        &(bvh->meshlinks));
+
     return TRUE;
 }
 

@@ -422,6 +422,21 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 				sizeof(AxisAlignedBoundingBox)
 			}
 		};
+	} else if (strcmp(name, "TriangleMeshSSBOIn") == 0) {
+		return (VulkanBoundVariable) {
+			STORAGE_BUFFER,
+			(SchrodingRef) {
+				TRUE,
+				&(renderer->vulkan.core.geometry.bvh.meshlinks.buffer)
+			},
+			(SchrodingSize) {
+				(SchrodingRef) {
+					TRUE,
+                    &(renderer->geometry.mostprimitives)
+				}, 0.0f,
+				sizeof(uint32_t)
+			}
+		};
 	} else if (strcmp(name, "BVHNodeSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
 			STORAGE_BUFFER,

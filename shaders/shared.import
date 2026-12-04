@@ -124,6 +124,12 @@ export TriangleSSBODef {
     }
 }
 
+export TriangleMeshSSBODef {
+    buffer TriangleMeshSSBOIn {
+        uint triangleMeshIn[ ];
+    }
+}
+
 export SplatSSBODef {
     buffer SplatSSBOIn {
         GaussianSplat splatIn[ ];
@@ -2042,18 +2048,7 @@ export SurfaceSuite {
     };
 
     uint surface_mesh(uint tid) {
-        uint lo = 0u;
-        uint hi = ubo.meshes;
-        while (lo < hi) {
-            uint mid = lo + (hi - lo) / 2u;
-            if (transformsIn[mid].tstart <= tid) lo = mid + 1u;
-            else hi = mid;
-        }
-        if (lo == 0u) return uint(-1);
-        uint tstart = transformsIn[lo - 1u].tstart;
-        uint tend = transformsIn[lo - 1u].tend;
-        if (tend == uint(-1) || tend < tstart || tid > tend) return uint(-1);
-        return lo - 1u;
+        return ubo.meshes == 0u ? uint(-1) : triangleMeshIn[tid];
     }
 
     bool surface_has_uvs(Triangle tri) {

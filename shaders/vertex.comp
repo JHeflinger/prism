@@ -16,6 +16,7 @@ layout(binding = 6) writeonly #import SplatSSBODef;
 layout(binding = 7) readonly #import NormalSSBODef;
 layout(binding = 8) #import TransformedNormalSSBODef;
 layout(binding = 9) readonly #import TriangleSSBODef;
+layout(binding = 10) writeonly #import TriangleMeshSSBODef;
 
 layout(push_constant) uniform VertexPushConstants {
     uint meshes;
@@ -90,10 +91,11 @@ uint find_triangle_transform(uint id) {
     return lo - 1u;
 }
 
-void transform_normals(uint tid) {
+void transform_triangle(uint tid) {
+    uint mi = pc.meshes == 0 ? uint(-1) : find_triangle_transform(tid);
+    triangleMeshIn[tid] = mi;
     Triangle tri = triangleIn[tid];
     if (tri.an == uint(-1) || tri.bn == uint(-1) || tri.cn == uint(-1)) return;
-    uint mi = pc.meshes == 0 ? uint(-1) : find_triangle_transform(tid);
     MeshDescriptor md;
     mat3 normal_matrix = mat3(1.0);
     if (mi != uint(-1)) {
@@ -240,6 +242,6 @@ void transform_splat(uint id) {
 void main() {
     uint id = gl_GlobalInvocationID.x;
     if (id < pc.vertices) transform_vertex(id);
-    if (id < pc.triangles) transform_normals(id);
+    if (id < pc.triangles) transform_triangle(id);
     if (id < pc.splats) transform_splat(id);
 }
