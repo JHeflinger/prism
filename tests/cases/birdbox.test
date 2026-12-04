@@ -1,0 +1,11 @@
+name = birdbox
+description = Cornell box with water, sphers, and birds
+scene = tests/tests/prism/scenes/birdbox.prism
+truth = tests/tests/prism/truth/birdbox.png
+samples = 512
+min_ssim = 0.40
+min_psnr =
+max_rmse =
+max_render_time =
+tags =
+enabled = true

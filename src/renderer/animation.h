@@ -126,4 +126,28 @@ void ChannelRenameAll(MeshAnimation* anim, const char* oldname, const char* newn
 
 void ChannelRemoveAll(MeshAnimation* anim, const char* name);
 
+void FreeMeshAnimation(MeshAnimation* ref);
+
+size_t SubmitRig(size_t meshid, const Skeleton* skeleton);
+
+BOOL DeleteRig(size_t meshid);
+
+void SubmitAnimation(size_t meshid, Skeleton skeleton, Animation animation);
+
+void SubmitVertexSkin(VertexSkin skin);
+
+size_t NumSkins();
+
+size_t NumAnimations();
+
+MeshAnimation* AnimationReference(size_t animid);
+
+void SwitchAnimation(MeshAnimation* anim, size_t newind);
+
+void ClearAnimations();
+
+void UpdateSkins();
+
+void UpdatePoses();
+
 #endif

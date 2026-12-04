@@ -1418,3 +1418,169 @@ BOOL KeyNeighbour(MeshAnimation* anim, float frame, int dir, float* out) {
     if (found) *out = best;
     return found;
 }
+
+void FreeMeshAnimation(MeshAnimation* ref) {
+    MeshAnimation ma = { 0 };
+    memcpy(&ma, ref, sizeof(MeshAnimation));
+    for (size_t j = 0; j < ma.animations.size; j++) {
+        ARRLIST_BoneChannel* channels = &(ma.animations.data[j].channels);
+        for (size_t k = 0; k < channels->size; k++) {
+            ARRLIST_Vec3Key_clear(&(channels->data[k].positions));
+            ARRLIST_QuatKey_clear(&(channels->data[k].rotations));
+            ARRLIST_Vec3Key_clear(&(channels->data[k].scales));
+        }
+        ARRLIST_BoneChannel_clear(channels);
+        if (j < ma.names.size) EZ_FREE(ma.names.data[j]);
+    }
+    ARRLIST_Animation_clear(&(ma.animations));
+    ARRLIST_DynamicString_clear(&(ma.names));
+    memcpy(ref, &ma, sizeof(MeshAnimation));
+}
+
+size_t SubmitRig(size_t meshid, const Skeleton* skeleton) {
+    Geometry* geo = RendererGeometry();
+    for (size_t i = 0; i < geo->animations.size; i++)
+        if (geo->animations.data[i].meshid == meshid) return i;
+    ARRLIST_MeshAnimation* list = &(geo->animations); // grown by hand: a MeshAnimation is several hundred kilobytes and must never travel by value
+    if (list->size >= list->maxsize) {
+        size_t cap = list->maxsize ? list->maxsize * 2 : 1;
+        list->data = list->maxsize ? EZ_REALLOC(list->data, cap, sizeof(MeshAnimation)) : EZ_ALLOC(cap, sizeof(MeshAnimation));
+        list->maxsize = cap;
+    }
+    size_t index = list->size++;
+    MeshAnimation* anim = &(list->data[index]);
+    memset((void*)anim, 0, sizeof(MeshAnimation));
+    anim->meshid = meshid;
+    memcpy((void*)&(anim->skeleton), (const void*)skeleton, sizeof(Skeleton));
+    anim->looping = TRUE;
+    anim->enable = TRUE;
+    anim->_enable = TRUE;
+    anim->bweight = 1.0f;
+    anim->bduration = 0.5f;
+    anim->evalclip = (size_t)-1;
+    anim->dirty = TRUE;
+    SkeletonFinalize(&(anim->skeleton));
+    KeysChanged();
+    for (size_t i = 0; i < MAX_BONES; i++) {
+        mat4 m = GLM_MAT4_IDENTITY_INIT;
+        ARRLIST_mat4_add(&(geo->poses), m);
+    }
+    UpdatePoses();
+    return index;
+}
+
+BOOL DeleteRig(size_t meshid) {
+    Geometry* geo = RendererGeometry();
+    if (meshid >= geo->meshes.size) return FALSE;
+    MeshDescriptor* md = &(geo->meshes.data[meshid]);
+    if (md->pose == (uint32_t)-1) return FALSE;
+    uint32_t pose = md->pose;
+    size_t aidx = pose / MAX_BONES;
+    BOOL has_verts = !(md->end < md->start || md->end == (VertexID)-1);
+    size_t vcount = has_verts ? (size_t)md->end - md->start + 1 : 0;
+    size_t scount = 0;
+    if (vcount && (size_t)md->skinstart + vcount <= geo->skins.size) {
+        scount = vcount;
+        ARRLIST_REMOVE_RANGE(geo->skins, md->skinstart, scount);
+    }
+    if (aidx < geo->animations.size) {
+        FreeMeshAnimation(&(geo->animations.data[aidx]));
+        ARRLIST_MeshAnimation_remove(&(geo->animations), aidx);
+    }
+    ARRLIST_REMOVE_RANGE(geo->poses, pose, (size_t)MAX_BONES);
+    uint32_t skinstart = md->skinstart;
+    md->pose = (uint32_t)-1;
+    md->skinstart = (VertexID)geo->skins.size;
+    for (size_t i = 0; i < geo->meshes.size; i++) {
+        if (i == meshid) continue;
+        MeshDescriptor* other = &(geo->meshes.data[i]);
+        if (scount && other->skinstart >= skinstart + scount) other->skinstart -= (uint32_t)scount;
+        if (other->pose != (uint32_t)-1 && other->pose > pose) other->pose -= MAX_BONES;
+    }
+    UpdateMeshes();
+    UpdateSkins();
+    UpdatePoses();
+    return TRUE;
+}
+
+void SubmitAnimation(size_t meshid, Skeleton skeleton, Animation animation) {
+    Geometry* geo = RendererGeometry();
+    size_t index = SubmitRig(meshid, &skeleton);
+    MeshAnimation* anim = &(geo->animations.data[index]);
+    char* name = EZ_ALLOC(strlen(animation.name) + 1, sizeof(char));
+    strcpy(name, animation.name);
+    ARRLIST_Animation_add(&(anim->animations), animation);
+    ARRLIST_DynamicString_add(&(anim->names), name);
+    anim->dirty = TRUE;
+    KeysChanged();
+}
+
+void SubmitVertexSkin(VertexSkin skin) {
+    Geometry* geo = RendererGeometry();
+    float total = 0.0f;
+    for (size_t i = 0; i < MAX_BONE_INFLUENCES; i++) {
+        if (!(skin.weights[i] > 0.0f)) skin.weights[i] = 0.0f;
+        total += skin.weights[i];
+    }
+    if (!(total > 0.0f)) {
+        memset(&skin, 0, sizeof(VertexSkin));
+        skin.weights[0] = 1.0f;
+        total = 1.0f;
+    }
+    for (size_t i = 0; i < MAX_BONE_INFLUENCES; i++) skin.weights[i] /= total;
+    ARRLIST_VertexSkin_add(&(geo->skins), skin);
+    UpdateSkins();
+}
+
+size_t NumSkins() {
+    Geometry* geo = RendererGeometry();
+    return geo->skins.size;
+}
+
+size_t NumAnimations() {
+    Geometry* geo = RendererGeometry();
+    return geo->animations.size;
+}
+
+MeshAnimation* AnimationReference(size_t animid) {
+    Geometry* geo = RendererGeometry();
+    return &(geo->animations.data[animid]);
+}
+
+void SwitchAnimation(MeshAnimation* anim, size_t newind) {
+    if (anim->current == newind) return;
+    anim->dirty = TRUE;
+    if (anim->synced || anim->current >= anim->animations.size) {
+        anim->current = newind;
+        anim->blending = FALSE;
+        return;
+    }
+    anim->previous = anim->current;
+    anim->ptime = anim->time;
+    anim->current = newind;
+    anim->time = 0.0f;
+    anim->bweight = 0.0f;
+    anim->blending = TRUE;
+}
+
+void ClearAnimations() {
+    Geometry* geo = RendererGeometry();
+    KeysChanged();
+    for (size_t i = 0; i < geo->animations.size; i++)
+        FreeMeshAnimation(AnimationReference(i));
+    ARRLIST_MeshAnimation_clear(&(geo->animations));
+    ARRLIST_VertexSkin_clear(&(geo->skins));
+    ARRLIST_mat4_clear(&(geo->poses));
+    UpdateSkins();
+    UpdatePoses();
+}
+
+void UpdateSkins() {
+    Geometry* geo = RendererGeometry();
+    geo->changes.update_skins = TRUE;
+}
+
+void UpdatePoses() {
+    Geometry* geo = RendererGeometry();
+    geo->changes.update_poses = TRUE;
+}

@@ -1,4 +1,5 @@
 #include "simulator.h"
+#include "renderer/renderer.h"
 #include "renderer/rmath.h"
 
 #define IND(x, y, z) SimIndex(*fsim, x, y, z)
@@ -375,4 +376,144 @@ void SimulateFluidStep(FluidSimulation* fsim) {
     StepDensity(fsim);
     memset(fsim->vswap, 0, sizeof(vec3)*SimSize(*fsim));
     memset(fsim->dswap, 0, sizeof(float)*SimSize(*fsim));
+}
+
+void InitializeSimulation() {
+    Geometry* geo = RendererGeometry();
+    geo->fluid.timestep = 0.016f;
+    geo->fluid.diffusion = 0.000001;
+    geo->fluid.dissipation = 0.005f;
+    geo->fluid.viscosity = 0.000001f;
+    geo->fluid.iterations = 20;
+    geo->fluid.style = 0;
+}
+
+void UpdateSimulation() {
+    Geometry* geo = RendererGeometry();
+    geo->changes.update_simulation = TRUE;
+}
+
+void StepSimulation() {
+    Geometry* geo = RendererGeometry();
+    BOOL dynamicts = geo->fluid.timestep == 0.0f;
+    if (dynamicts) geo->fluid.timestep = GetFrameTime();
+    SimulateFluidStep(&(geo->fluid));
+    if (dynamicts) geo->fluid.timestep = 0.0f;
+    UpdateSimulation();
+}
+
+void ClearSimulation() {
+    Geometry* geo = RendererGeometry();
+    for (size_t i = 0; i < geo->fluid.sourcenames.size; i++)
+        EZ_FREE(geo->fluid.sourcenames.data[i]);
+    for (size_t i = 0; i < geo->fluid.forcenames.size; i++)
+        EZ_FREE(geo->fluid.forcenames.data[i]);
+    ARRLIST_FluidForce_clear(&(geo->fluid.forces));
+    ARRLIST_FluidSource_clear(&(geo->fluid.sources));
+    ARRLIST_DynamicString_clear(&(geo->fluid.forcenames));
+    ARRLIST_DynamicString_clear(&(geo->fluid.sourcenames));
+    if (geo->fluid.velocity != NULL) {
+        EZ_FREE(geo->fluid.velocity);
+        EZ_FREE(geo->fluid.vswap);
+        EZ_FREE(geo->fluid.density);
+        EZ_FREE(geo->fluid.dswap);
+        EZ_FREE(geo->fluid.pressure);
+        EZ_FREE(geo->fluid.divergence);
+    }
+}
+
+void ConfigureSimulation(size_t w, size_t h, size_t l, float dt) {
+    Geometry* geo = RendererGeometry();
+    ClearSimulation();
+    geo->fluid.width = w;
+    geo->fluid.length = h;
+    geo->fluid.height = l;
+    geo->fluid.timestep = dt;
+    size_t ss = SimSize(geo->fluid);
+    geo->fluid.velocity = EZ_ALLOC(ss, sizeof(vec3));
+    geo->fluid.vswap = EZ_ALLOC(ss, sizeof(vec3));
+    geo->fluid.density = EZ_ALLOC(ss, sizeof(float));
+    geo->fluid.dswap = EZ_ALLOC(ss, sizeof(float));
+    geo->fluid.pressure = EZ_ALLOC(ss, sizeof(float));
+    geo->fluid.divergence = EZ_ALLOC(ss, sizeof(float));
+    UpdateSimulation();
+}
+
+void RestartSimulation() {
+    Geometry* geo = RendererGeometry();
+    size_t ss = SimSize(geo->fluid);
+    memset(geo->fluid.velocity, 0, ss * sizeof(vec3));
+    memset(geo->fluid.vswap, 0, ss * sizeof(vec3));
+    memset(geo->fluid.density, 0, ss * sizeof(float));
+    memset(geo->fluid.dswap, 0, ss * sizeof(float));
+    memset(geo->fluid.pressure, 0, ss * sizeof(float));
+    memset(geo->fluid.divergence, 0, ss * sizeof(float));
+    for (size_t i = 0; i < geo->fluid.sources.size; i++) {
+        FluidSource s = geo->fluid.sources.data[i];
+        geo->fluid.sources.data[i].timer = s.lifetime;
+        if (s.lifetime == 0.0f) {
+            size_t minx = MIN(s.x + 1, geo->fluid.width - 1);
+            size_t miny = MIN(s.y + 1, geo->fluid.height - 1);
+            size_t minz = MIN(s.z + 1, geo->fluid.length - 1);
+            size_t maxx = MIN(s.x + s.width + 1, geo->fluid.width);
+            size_t maxy = MIN(s.y + s.height + 1, geo->fluid.height);
+            size_t maxz = MIN(s.z + s.length + 1, geo->fluid.length);
+            for (size_t i = minx; i < maxx; i++) {
+                for (size_t j = miny; j < maxy; j++) {
+                    for (size_t k = minz; k < maxz; k++) {
+                        geo->fluid.density[SimIndex(geo->fluid, i, j, k)] = s.density;
+                    }
+                }
+            }
+        }
+    }
+    UpdateSimulation();
+}
+
+size_t NumForces() {
+    Geometry* geo = RendererGeometry();
+    return geo->fluid.forces.size;
+}
+
+FluidForce* ForceReference(size_t index) {
+    Geometry* geo = RendererGeometry();
+    return &(geo->fluid.forces.data[index]);
+}
+
+char** ForceNameReference(size_t index) {
+    Geometry* geo = RendererGeometry();
+    return &(geo->fluid.forcenames.data[index]);
+}
+
+size_t NumSources() {
+    Geometry* geo = RendererGeometry();
+    return geo->fluid.sources.size;
+}
+
+FluidSource* SourceReference(size_t index) {
+    Geometry* geo = RendererGeometry();
+    return &(geo->fluid.sources.data[index]);
+}
+
+char** SourceNameReference(size_t index) {
+    Geometry* geo = RendererGeometry();
+    return &(geo->fluid.sourcenames.data[index]);
+}
+
+void SubmitForce(FluidForce force, const char* name) {
+    Geometry* geo = RendererGeometry();
+    ARRLIST_FluidForce_add(&(geo->fluid.forces), force);
+    char* b = EZ_ALLOC(MAX_FORCE_NAME_SIZE + 1, sizeof(char));
+    strncpy(b, name, MAX_FORCE_NAME_SIZE);
+    ARRLIST_DynamicString_add(&(geo->fluid.forcenames), b);
+    UpdateSimulation();
+}
+
+void SubmitSource(FluidSource source, const char* name) {
+    Geometry* geo = RendererGeometry();
+    ARRLIST_FluidSource_add(&(geo->fluid.sources), source);
+    char* b = EZ_ALLOC(MAX_SOURCE_NAME_SIZE + 1, sizeof(char));
+    strncpy(b, name, MAX_SOURCE_NAME_SIZE);
+    ARRLIST_DynamicString_add(&(geo->fluid.sourcenames), b);
+    UpdateSimulation();
 }
