@@ -243,11 +243,22 @@ static void DrawMeshOperations(size_t mesh, MeshDescriptor* md, float width) {
     UIMoveCursor(0, 5);
     if (!editable) DisableUI();
     Vector2 row = UIGetCursor();
-    if (UIButton("Shade Smooth", half)) MeshSmoothNormals(mesh, 180.0f);
-    UISetCursor(row.x + half + 10, row.y);
-    if (UIButton("Shade Flat", half)) MeshFlatNormals(mesh);
+    if (UIButton("Shade Smooth", width - 20)) MeshSmoothNormals(mesh, 180.0f);
+    if (UIButton("Shade Flat", width - 20)) MeshFlatNormals(mesh);
     if (UIActionButton("Smooth By Angle")) MeshSmoothNormals(mesh, g_smooth_angle);
     UIDragFloat(&g_smooth_angle, 0.0f, 180.0f, 0.5f, sboxwidth);
+    if (g_material_base >= NumMaterials()) g_material_base = 0;
+    BOOL disabled = FALSE;
+    if (md->tend < md->tstart || md->tend == (TriangleID)-1) disabled = TRUE;
+    if (disabled) DisableUI();
+    if (UIActionButton("Reset Material")) {
+        for (TriangleID start = md->tstart; start <= md->tend; start++)
+            TriangleReference(start)->material = g_material_base;
+        UpdateTriangles();
+        loginfo("Reset object \"%s\" material to \"%s\"", *MeshNameReference(g_edit_item_index), *MaterialNameReference(g_material_base));
+    }
+    UIDropdownMenu(sboxwidth, NumMaterials(), MaterialNameReference(0), DropdownSelectBaseMaterial, &g_material_base);
+    if (disabled) EnableUI();
     UIMoveCursor(0, 15);
     UIDividerLabeled(width, "Geometry");
     UIMoveCursor(0, 5);
@@ -274,7 +285,6 @@ static void DrawMeshOperations(size_t mesh, MeshDescriptor* md, float width) {
     UIMoveCursor(0, 15);
     UIDividerLabeled(width, "Deformation");
     UIMoveCursor(0, 5);
-    UIDrawSubtleText("scene wide, used when dragging locked vertices");
     if (UIButton("Set Pose", width - 20)) SavePose();
     UIColumnHeader("Iterations", LEFT_COLUMN_WIDTH);
     UIDragUInt(&(RenderConfig()->arap.iterations), 0, 100, 1, sboxwidth);
@@ -374,20 +384,6 @@ static void DrawEditMesh(MeshDescriptor* md, char* name, float width, float heig
             UICheckbox(&(anim->playing));
         }
     }
-    UIMoveCursor(0, 15);
-    UIDividerLabeled(width, "Actions");
-    UIMoveCursor(0, 5);
-    if (g_material_base >= NumMaterials()) g_material_base = 0;
-    disabled = FALSE;
-    if (md->tend < md->tstart || md->tend == (TriangleID)-1) disabled = TRUE;
-    if (disabled) DisableUI();
-    if (UIActionButton("Reset Material")) {
-        for (TriangleID start = md->tstart; start <= md->tend; start++)
-            TriangleReference(start)->material = g_material_base;
-        UpdateTriangles();
-        loginfo("Reset object \"%s\" material to \"%s\"", *MeshNameReference(g_edit_item_index), *MaterialNameReference(g_material_base));
-    }
-    UIDropdownMenu(sboxwidth, NumMaterials(), MaterialNameReference(0), DropdownSelectBaseMaterial, &g_material_base);
     if (disabled) EnableUI();
 }
 
