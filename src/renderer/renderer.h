@@ -141,16 +141,6 @@ Triangle* TriangleReference(size_t index);
 
 void UpdateTriangles();
 
-BOOL Subdivide();
-
-BOOL Simplify(size_t faces);
-
-void Displace(float displacement);
-
-BOOL Smoothen(float smoothening);
-
-BOOL Remesh(float nudge);
-
 void SavePose();
 
 void RigidDeform();
@@ -278,6 +268,14 @@ BOOL DeleteTriangle(TriangleID id);
 BOOL DeleteVertex(VertexID id);
 
 BOOL DeleteMesh(size_t id);
+
+BOOL MeshIsolated(size_t id);
+
+void UpdateMeshBounds(size_t id);
+
+BOOL ReplaceMeshGeometry(size_t id, const vec4* vertices, size_t nv, const Triangle* triangles, size_t nt);
+
+BOOL ReplaceMeshNormals(size_t id, const vec3* normals, size_t nn, const uint32_t* corners);
 
 BOOL DeleteCamera(size_t id);
 

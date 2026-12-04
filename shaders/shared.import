@@ -293,6 +293,7 @@ export HitDef {
         float distance;
         uint material;
         vec3 normal;
+        vec3 geonormal;
         vec3 position;
         vec2 uv;
     }
@@ -917,6 +918,7 @@ export EpsilonOffset {
 export TriangleIntersectSuite {
     bool stack_failure = false;
     uint bvh_counter = 0;
+    const float SHADING_NORMAL_MIN_COS = 0.01;
 
     bool triangle_intersect(Ray ray, uint triangle_ind, inout Hit hit) {
         Triangle tri = triangleIn[triangle_ind];
@@ -937,16 +939,42 @@ export TriangleIntersectSuite {
         if (v < 0.0 || u + v > 1.0) return false;
         hit.distance = f * dot(e2, q);
         if (hit.distance <= EPS) return false;
-        hit.material = tri.material;
         hit.uv = vec2(u, v);
-        hit.position = ray.position + (ray.direction * hit.distance);
-        if (ubo.normals != 0 && tri.an != -1) {
-            hit.normal = normalize((1.0 - u - v)*normalIn[tri.an] + u*normalIn[tri.bn] + v*normalIn[tri.cn]);
-        } else {
-            hit.normal = normalize(cross(e1, e2));
-            if (dot(hit.normal, -ray.direction) < 0.0) hit.normal = -hit.normal;
-        }
         return true;
+    }
+
+    vec3 shading_normal_adapt(vec3 ns, vec3 ng, vec3 wo) {
+        if (dot(ns, ng) < 0.0) ns = -ns;
+        vec3 r = reflect(-wo, ns);
+        float rg = dot(r, ng);
+        if (rg >= SHADING_NORMAL_MIN_COS) return ns;
+        vec3 t = r - rg * ng;
+        float tl = length(t);
+        if (!(tl > 1e-7)) return ng;
+        r = t * (sqrt(1.0 - SHADING_NORMAL_MIN_COS * SHADING_NORMAL_MIN_COS) / tl) + ng * SHADING_NORMAL_MIN_COS;
+        vec3 hv = wo + r; // the mirror normal that reflects wo into r
+        float hl = length(hv);
+        return hl > 1e-7 ? hv / hl : ng;
+    }
+
+    void triangle_surface(Ray ray, uint triangle_ind, inout Hit hit) {
+        Triangle tri = triangleIn[triangle_ind];
+        vec3 _a = vertexIn[tri.a].xyz;
+        vec3 ng = cross(vertexIn[tri.b].xyz - _a, vertexIn[tri.c].xyz - _a);
+        float l = length(ng);
+        ng = l > 0.0 ? ng / l : -ray.direction;
+        if (dot(ng, ray.direction) > 0.0) ng = -ng;
+        hit.material = tri.material;
+        hit.position = ray.position + (ray.direction * hit.distance);
+        hit.geonormal = ng;
+        hit.normal = ng;
+        if (ubo.normals != 0 && tri.an != uint(-1)) {
+            float u = hit.uv.x;
+            float v = hit.uv.y;
+            vec3 ns = (1.0 - u - v)*normalIn[tri.an] + u*normalIn[tri.bn] + v*normalIn[tri.cn];
+            float nl = length(ns);
+            if (nl > 0.0) hit.normal = shading_normal_adapt(ns / nl, ng, -ray.direction);
+        }
     }
 
     bool aabb_intersect(Ray ray, uint node_ind) {
@@ -959,13 +987,24 @@ export TriangleIntersectSuite {
     }
 
     // slab test against the current search interval [0, tfar]; tnear is the entry distance
-    bool aabb_near(Ray ray, vec3 inv, uint node_ind, float tfar, out float tnear) {
-        vec3 t0 = (nodeIn[node_ind].minBB - ray.position) * inv;
-        vec3 t1 = (nodeIn[node_ind].maxBB - ray.position) * inv;
+    bool aabb_near(Ray ray, vec3 inv, vec3 minBB, vec3 maxBB, float tfar, out float tnear) {
+        vec3 t0 = (minBB - ray.position) * inv;
+        vec3 t1 = (maxBB - ray.position) * inv;
         vec3 tlo = min(t0, t1);
         vec3 thi = max(t0, t1);
         tnear = max(max(tlo.x, tlo.y), max(tlo.z, 0.0));
         return tnear <= min(min(thi.x, thi.y), min(thi.z, tfar));
+    }
+
+    void trace_leaf(Ray ray, uint triangle_ind, inout float best, inout Hit hit, inout uint best_id) {
+        bvh_counter++;
+        Hit trihit;
+        if (triangle_intersect(ray, triangle_ind, trihit) && trihit.distance < best) {
+            best = trihit.distance;
+            hit.distance = trihit.distance;
+            hit.uv = trihit.uv;
+            best_id = triangle_ind;
+        }
     }
 
     Hit trace_max(Ray ray, float tmax, inout uint hit_id) {
@@ -975,37 +1014,51 @@ export TriangleIntersectSuite {
         vec3 d = ray.direction;
         vec3 inv = 1.0 / mix(d, mix(vec3(1e-20), vec3(-1e-20), lessThan(d, vec3(0.0))), lessThan(abs(d), vec3(1e-20)));
         float best = tmax;
+        uint best_id = uint(-1);
         float tn, tl, tr;
         uint stack[MAX_RECURSIVE_DEPTH];
+        float near_stack[MAX_RECURSIVE_DEPTH]; // entry distances, so stale entries are culled without reloading their box
         int stack_ptr = 0;
-        if (!aabb_near(ray, inv, 0u, best, tn)) return hit;
-        stack[stack_ptr++] = 0u;
+        BVHNode root = nodeIn[0];
+        if (!aabb_near(ray, inv, root.minBB, root.maxBB, best, tn)) return hit;
+        if (root.right == 0xFFFFFFFF) {
+            trace_leaf(ray, root.left, best, hit, best_id);
+        } else {
+            stack[stack_ptr] = 0u;
+            near_stack[stack_ptr++] = tn;
+        }
         while (stack_ptr > 0) {
+            --stack_ptr;
+            if (near_stack[stack_ptr] > best) continue; // a closer hit was found after it was pushed
             bvh_counter++;
-            uint node_index = stack[--stack_ptr];
-            if (!aabb_near(ray, inv, node_index, best, tn)) continue; // a closer hit was found after it was pushed
-            BVHNode node = nodeIn[node_index];
-            if (node.right == 0xFFFFFFFF) {
-                Hit trihit;
-                if (triangle_intersect(ray, node.left, trihit) && trihit.distance < best) {
-                    best = trihit.distance;
-                    hit = trihit;
-                    hit_id = node.left;
-                }
-                continue;
-            }
+            BVHNode node = nodeIn[stack[stack_ptr]];
+            BVHNode left = nodeIn[node.left];
+            BVHNode right = nodeIn[node.right];
+            bool ll = left.right == 0xFFFFFFFF;
+            bool rl = right.right == 0xFFFFFFFF;
+            if (ll) trace_leaf(ray, left.left, best, hit, best_id);
+            if (rl) trace_leaf(ray, right.left, best, hit, best_id);
             if (stack_ptr >= MAX_RECURSIVE_DEPTH - 2) { stack_failure = true; break; }
-            bool hl = aabb_near(ray, inv, node.left, best, tl);
-            bool hr = aabb_near(ray, inv, node.right, best, tr);
+            bool hl = !ll && aabb_near(ray, inv, left.minBB, left.maxBB, best, tl);
+            bool hr = !rl && aabb_near(ray, inv, right.minBB, right.maxBB, best, tr);
             if (hl && hr) {
                 // push the farther child first so the nearer one is popped next
-                if (tl <= tr) { stack[stack_ptr++] = node.right; stack[stack_ptr++] = node.left; }
-                else { stack[stack_ptr++] = node.left; stack[stack_ptr++] = node.right; }
+                if (tl <= tr) {
+                    stack[stack_ptr] = node.right; near_stack[stack_ptr++] = tr;
+                    stack[stack_ptr] = node.left; near_stack[stack_ptr++] = tl;
+                } else {
+                    stack[stack_ptr] = node.left; near_stack[stack_ptr++] = tl;
+                    stack[stack_ptr] = node.right; near_stack[stack_ptr++] = tr;
+                }
             } else if (hl) {
-                stack[stack_ptr++] = node.left;
+                stack[stack_ptr] = node.left; near_stack[stack_ptr++] = tl;
             } else if (hr) {
-                stack[stack_ptr++] = node.right;
+                stack[stack_ptr] = node.right; near_stack[stack_ptr++] = tr;
             }
+        }
+        if (best_id != uint(-1)) {
+            hit_id = best_id;
+            triangle_surface(ray, best_id, hit);
         }
         return hit;
     }
@@ -2001,13 +2054,6 @@ export SurfaceSuite {
         uint tend = transformsIn[lo - 1u].tend;
         if (tend == uint(-1) || tend < tstart || tid > tend) return uint(-1);
         return lo - 1u;
-    }
-
-    vec3 surface_geometric_normal(uint tid) {
-        Triangle tri = triangleIn[tid];
-        vec3 n = cross(vertexIn[tri.b].xyz - vertexIn[tri.a].xyz, vertexIn[tri.c].xyz - vertexIn[tri.a].xyz);
-        float l = length(n);
-        return l > 0.0 ? n / l : vec3(0, 1, 0);
     }
 
     bool surface_has_uvs(Triangle tri) {

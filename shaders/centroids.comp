@@ -161,7 +161,10 @@ void main() {
         uint x = uint(clamp(normalized_center.x * 1024.0, 0.0, 1023.0));
         uint y = uint(clamp(normalized_center.y * 1024.0, 0.0, 1023.0));
         uint z = uint(clamp(normalized_center.z * 1024.0, 0.0, 1023.0));
-        mortonIn[triID] = interleaveBits(x, y, z);
+        vec3 relative = (max(a, max(b, c)) - min(a, min(b, c))) / max(ubo.maxBB - ubo.minBB, vec3(1e-20));
+        float size = length(relative) * 0.57735027;
+        uint size_class = size >= 0.25 ? 3u : (size >= 0.0625 ? 2u : (size >= 0.015625 ? 1u : 0u));
+        mortonIn[triID] = interleaveBits(x, y, z) | (size_class << 30);
         bbIn[triID].minBB = min(a, min(b, c));
         bbIn[triID].maxBB = max(a, max(b, c));
     }

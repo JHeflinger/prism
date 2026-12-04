@@ -1,0 +1,140 @@
+#import Boilerplate
+#import Definitions
+
+#define GEOM_FACES 0u
+#define GEOM_VERTEX_NORMALS 1u
+#define GEOM_DISPLACE 2u
+#define GEOM_SMOOTH 3u
+#define GEOM_CORNER_NORMALS 4u
+#define GEOM_NONE 0xFFFFFFFFu
+#define GEOM_MAX_FAN 1024u
+
+layout(std430, binding = 0) readonly buffer GeomPositions { vec4 positions[]; };
+layout(std430, binding = 1) readonly buffer GeomIndices { uint indices[]; }; // 3 per triangle
+layout(std430, binding = 2) buffer GeomFaces { vec4 faces[]; }; // unit normal, area
+layout(std430, binding = 3) buffer GeomVertexNormals { vec4 vnormals[]; };
+layout(std430, binding = 4) readonly buffer GeomCornerStarts { uint corner_starts[]; }; // per vertex, vertices + 1
+layout(std430, binding = 5) readonly buffer GeomCorners { uint corners[]; }; // corners grouped by their vertex
+layout(std430, binding = 6) readonly buffer GeomTwins { uint twins[]; }; // corner of the opposite directed edge, or GEOM_NONE
+layout(std430, binding = 7) writeonly buffer GeomOutput { vec4 outputs[]; }; // per vertex positions, or per corner normals
+layout(std430, binding = 8) writeonly buffer GeomFans { uint fans[]; }; // per corner, smallest corner of its smooth fan
+
+layout(push_constant) uniform GeometryPushConstants {
+    uint mode;
+    uint count; // work items in this dispatch
+    uint offset; // index of the first item
+    uint seed;
+    float amount; // displacement / range sigma of the bilateral filter
+    float spatial; // spatial sigma of the bilateral filter
+    float threshold; // cosine of the auto smooth angle
+    float pad;
+} pc;
+
+uint corner_next(uint c) { return c - c % 3u + (c % 3u + 1u) % 3u; }
+uint corner_prev(uint c) { return c - c % 3u + (c % 3u + 2u) % 3u; }
+vec3 corner_position(uint c) { return positions[indices[c]].xyz; }
+
+float corner_angle(uint c) {
+    vec3 p = corner_position(c);
+    vec3 a = corner_position(corner_next(c)) - p;
+    vec3 b = corner_position(corner_prev(c)) - p;
+    float la = length(a);
+    float lb = length(b);
+    if (!(la > 0.0) || !(lb > 0.0)) return 0.0;
+    return acos(clamp(dot(a, b) / (la * lb), -1.0, 1.0));
+}
+
+uint hash(uint x) {
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+void face_normal(uint t) {
+    vec3 p = corner_position(3u * t);
+    vec3 n = cross(corner_position(3u * t + 1u) - p, corner_position(3u * t + 2u) - p);
+    float l = length(n);
+    faces[t] = vec4(l > 0.0 ? n / l : vec3(0.0), 0.5 * l);
+}
+
+void vertex_normal(uint v) {
+    vec3 n = vec3(0.0);
+    for (uint i = corner_starts[v]; i < corner_starts[v + 1u]; i++) n += faces[corners[i] / 3u].xyz * corner_angle(corners[i]);
+    float l = length(n);
+    vnormals[v] = vec4(l > 0.0 ? n / l : vec3(0.0), 0.0);
+}
+
+void displace_vertex(uint v) {
+    float r = float(hash(v ^ hash(pc.seed))) / 4294967295.0;
+    vec4 p = positions[v];
+    outputs[v] = vec4(p.xyz + vnormals[v].xyz * ((r - 0.5) * pc.amount), p.w);
+}
+
+void smooth_vertex(uint v) {
+    vec4 p = positions[v];
+    vec3 n = vnormals[v].xyz;
+    float sc = 2.0 * pc.spatial * pc.spatial;
+    float ss = 2.0 * pc.amount * pc.amount;
+    float sum = 0.0;
+    float normalizer = 0.0;
+    for (uint i = corner_starts[v]; i < corner_starts[v + 1u]; i++) {
+        uint c = corners[i];
+        for (uint k = 0u; k < 2u; k++) {
+            vec3 d = corner_position(k == 0u ? corner_next(c) : corner_prev(c)) - p.xyz;
+            float h = dot(n, d);
+            float w = 0.5 * exp(-dot(d, d) / sc) * (ss > 0.0 ? exp(-(h * h) / ss) : 0.0);
+            sum += w * h;
+            normalizer += w;
+        }
+    }
+    outputs[v] = vec4(p.xyz + n * (normalizer > 0.0 ? sum / normalizer : 0.0), p.w);
+}
+
+void corner_normal(uint c) {
+    vec3 nf = faces[c / 3u].xyz;
+    vec3 sum = nf * corner_angle(c);
+    uint fan = c;
+    bool closed = false;
+    uint cur = c;
+    vec3 ncur = nf;
+    for (uint i = 0u; i < GEOM_MAX_FAN; i++) {
+        uint t = twins[cur];
+        if (t == GEOM_NONE) break;
+        vec3 nt = faces[t / 3u].xyz;
+        if (dot(ncur, nt) < pc.threshold) break;
+        uint vc = corner_next(t);
+        if (vc == c) { closed = true; break; }
+        sum += nt * corner_angle(vc);
+        fan = min(fan, vc);
+        cur = vc;
+        ncur = nt;
+    }
+    cur = c;
+    ncur = nf;
+    for (uint i = 0u; !closed && i < GEOM_MAX_FAN; i++) {
+        uint t = twins[corner_prev(cur)];
+        if (t == GEOM_NONE || t == c) break;
+        vec3 nt = faces[t / 3u].xyz;
+        if (dot(ncur, nt) < pc.threshold) break;
+        sum += nt * corner_angle(t);
+        fan = min(fan, t);
+        cur = t;
+        ncur = nt;
+    }
+    float l = length(sum);
+    outputs[c] = vec4(l > 0.0 ? sum / l : (dot(nf, nf) > 0.0 ? nf : vec3(0.0, 1.0, 0.0)), 0.0);
+    fans[c] = fan;
+}
+
+void main() {
+    if (gl_GlobalInvocationID.x >= pc.count) return;
+    uint id = gl_GlobalInvocationID.x + pc.offset;
+    if (pc.mode == GEOM_FACES) face_normal(id);
+    else if (pc.mode == GEOM_VERTEX_NORMALS) vertex_normal(id);
+    else if (pc.mode == GEOM_DISPLACE) displace_vertex(id);
+    else if (pc.mode == GEOM_SMOOTH) smooth_vertex(id);
+    else if (pc.mode == GEOM_CORNER_NORMALS) corner_normal(id);
+}

@@ -347,11 +347,12 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         if ((1u << i) & VERTEX_SHADER_FLAG) {
             // vertex.comp also applies mesh descriptors to gaussian splats, but only when the acceleration structure
             // is being rebuilt (splats or descriptors changed) since the transformed splats are otherwise unchanged
+            // normals are transformed per triangle (they have their own index space), so the triangle count bounds them
             uint32_t nverts = (uint32_t)g_vupdt_renderer_ref->geometry.vertices.size;
-            uint32_t nnorms = (uint32_t)g_vupdt_renderer_ref->geometry.normals.size;
+            uint32_t ntris = g_vupdt_renderer_ref->geometry.normals.size > 0 ? (uint32_t)g_vupdt_renderer_ref->geometry.triangles.size : 0;
             uint32_t nsplats = queue_update_splats_bvh ? (uint32_t)g_vupdt_renderer_ref->geometry.splats.size : 0;
-            invocations = nnorms > nverts ? (nnorms > nsplats ? nnorms : nsplats) : (nverts > nsplats ? nverts : nsplats);
-            VulkanPushConstants pc = { (uint32_t)g_vupdt_renderer_ref->geometry.meshes.size, nverts, nsplats, nnorms };
+            invocations = ntris > nverts ? (ntris > nsplats ? ntris : nsplats) : (nverts > nsplats ? nverts : nsplats);
+            VulkanPushConstants pc = { (uint32_t)g_vupdt_renderer_ref->geometry.meshes.size, nverts, nsplats, ntris };
             vkCmdPushConstants(
                 command,
                 g_vupdt_renderer_ref->vulkan.core.context.pipeline.layout[i],

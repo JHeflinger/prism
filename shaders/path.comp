@@ -429,9 +429,7 @@ void apply_textures(inout Material material, inout Hit h, SurfaceTexcoord s, uin
     if (nh != 0u) {
         vec3 tn = tex_sample(nh, s.uv, s.dx, s.dy, tfilter, anisotaps, true).xyz * 2.0 - 1.0;
         if ((tex_flags(nh) & TEX_FLAG_FLIPGREEN) != 0u) tn.y = -tn.y;
-        vec3 n = surface_normal_map(s, h.normal, tn);
-        float side = dot(h.normal, -dir);
-        if (dot(n, -dir) * side > 0.0) h.normal = n;
+        h.normal = shading_normal_adapt(surface_normal_map(s, h.normal, tn), h.geonormal, -dir);
     }
 }
 
@@ -444,14 +442,15 @@ vec3 sample_direct_light(vec3 outgoing, Hit h, Material material) {
     vec3 to_light = pos - h.position;
     float dist = length(to_light);
     to_light = normalize(to_light);
-    Ray sray = { epsilon_offset(h.position, h.normal), to_light };
+    if (dot(to_light, h.geonormal) <= 0.0) return vec3(0.0); // behind the surface itself
+    Ray sray = { epsilon_offset(h.position, h.geonormal), to_light };
     uint tid = 0;
     Hit shit = trace(sray, tid);
     if (eid != tid || shit.distance <= 0.0) return vec3(0.0);
     if (splat_occluded(sray, shit.distance)) return vec3(0.0);
     vec3 emission = emission_at(tid, shit);
     float p_area = pmf / area;
-    float cos_light = max(dot(shit.normal, -to_light), 0.0);
+    float cos_light = max(dot(shit.geonormal, -to_light), 0.0);
     float p_omega = p_area * dist * dist / cos_light;
     float ks = luminance(material.specular);
     float kd = luminance(material.diffuse);
@@ -472,9 +471,9 @@ vec3 sample_scene_lights(vec3 outgoing, Hit h, Material material, bool ibl) {
         float pdf;
         if (!scene_light(i, h.position, incoming, distance_to_light, light, pdf)) continue;
         float ndotl = max(dot(incoming, h.normal), 0.0);
-        if (ndotl <= 0) continue;
+        if (ndotl <= 0 || dot(incoming, h.geonormal) <= 0.0) continue;
         if (ubo.scenelightshadows != 0) {
-            Ray sray = { epsilon_offset(h.position, h.normal), incoming };
+            Ray sray = { epsilon_offset(h.position, h.geonormal), incoming };
             uint tid;
             Hit shit = trace(sray, tid);
             if (shit.distance > 0 && shit.distance < distance_to_light) continue;
@@ -539,9 +538,10 @@ bool sss_spectral(vec3 sigma_t) {
     return (hi - lo) > 0.05 * hi;
 }
 
-void subsurface_walk(in Ray ray, inout vec3 throughput, inout Hit hit, Material material, inout uint medium, out bool exited, out vec3 exit_normal) {
+void subsurface_walk(in Ray ray, inout vec3 throughput, inout Hit hit, Material material, inout uint medium, out bool exited, out vec3 exit_normal, out vec3 exit_geonormal) {
     exited = false;
     exit_normal = hit.normal;
+    exit_geonormal = hit.geonormal;
     throughput = vec3(1.0);
     vec3 sigma_s = material.scattering * material.scale;
     vec3 sigma_a = material.absorbtion * material.scale;
@@ -568,7 +568,8 @@ void subsurface_walk(in Ray ray, inout vec3 throughput, inout Hit hit, Material 
         if (flight == SSS_FLIGHT_EXITED) {
             if (channel < 0) throughput *= exp(-(sigma_t - sigma) * segment);
             exited = true;
-            exit_normal = -boundary.normal; // trace() faces the normal towards the ray origin, which is inside
+            exit_normal = -boundary.normal; // trace() faces the normals towards the ray origin, which is inside
+            exit_geonormal = -boundary.geonormal;
             break;
         }
         if (channel < 0) throughput *= exp(-(sigma_t - sigma) * segment) * sigma_mul;
@@ -578,6 +579,7 @@ void subsurface_walk(in Ray ray, inout vec3 throughput, inout Hit hit, Material 
         throughput /= p;
     }
     hit.normal = ray.direction;
+    hit.geonormal = ray.direction;
     hit.position = ray.position;
 }
 
@@ -597,6 +599,10 @@ void sample_lambertian(vec3 outgoing, Hit h, Material material, out vec3 incomin
         (2.0 * PI) * pow(max(dot(R, incoming), 0.0), material.shiny))) *
         max(0.0, dot(incoming, h.normal));
     pdf = (pd * diffuse_pdf(h.normal, incoming) + ps * specular_pdf(incoming, R, material.shiny));
+    if (dot(incoming, h.geonormal) <= 0.0) {
+        throughput = vec3(0.0);
+        pdf = 0.0;
+    }
 }
 
 // sss persistent state stuff
@@ -661,6 +667,7 @@ bool sss_splat_scatter(inout Hit h, uint tid, Material material, out vec3 throug
     direction = s.direction;
     h.position = s.position;
     h.normal = s.normal;
+    h.geonormal = s.normal;
     g_sss_exit = true;
     g_sss_projected = s.projected;
     g_sss_exit_pos = s.position;
@@ -709,7 +716,7 @@ vec3 sss_exit_direct(vec3 pos, vec3 n, vec3 axis, float e) {
     Hit shit = trace_max(sray, dist * 1.001 + 1e-4, tid);
     if (eid != tid || shit.distance <= 0.0) return vec3(0.0);
     if (splat_occluded(sray, shit.distance)) return vec3(0.0);
-    float cos_light = max(dot(shit.normal, -to_light), 0.0);
+    float cos_light = max(dot(shit.geonormal, -to_light), 0.0);
     if (cos_light <= 0.0) return vec3(0.0);
     float p_omega = (pmf / area) * dist * dist / cos_light;
     return emission_at(tid, shit) * pdf / p_omega;
@@ -759,6 +766,11 @@ void brdf(in vec3 outgoing, in vec3 previous, inout Hit h, in uint tid, in Mater
                     pdf = F * pdf_mod;
                     return;
                 }
+                if (dot(incoming, h.geonormal) >= 0.0) { // the shading normal bent it back out, nothing physical to follow
+                    throughput = vec3(0.0);
+                    pdf = 0.0;
+                    return;
+                }
                 throughput = vec3(1.0 - F) * absorb * wavemask;
                 pdf = (1.0 - F) * pdf_mod;
                 ior = eta_t;
@@ -777,10 +789,11 @@ void brdf(in vec3 outgoing, in vec3 previous, inout Hit h, in uint tid, in Mater
                     if (g_sss_debug_kind == 0u) g_sss_debug_kind = g_sss_projected ? 1u : 3u;
                     break;
                 }
-                Ray ray = sss_walk_enter(h.position, h.normal, -outgoing, material.anisotropy);
+                Ray ray = sss_walk_enter(h.position, h.geonormal, -outgoing, material.anisotropy);
                 bool exited;
                 vec3 exit_normal;
-                subsurface_walk(ray, throughput, h, material, medium, exited, exit_normal);
+                vec3 exit_geonormal;
+                subsurface_walk(ray, throughput, h, material, medium, exited, exit_normal, exit_geonormal);
                 g_sss_debug_cost += bvh_counter - cost_before;
                 if (g_sss_debug_kind == 0u) g_sss_debug_kind = 2u;
                 throughput /= p_sss;
@@ -788,11 +801,13 @@ void brdf(in vec3 outgoing, in vec3 previous, inout Hit h, in uint tid, in Mater
                 pdf = 1.0;
                 if (exited && ubo.sssexitlight != 0u) {
                     incoming = onb(exit_normal, sample_cosine_weighted_lobe());
+                    if (dot(incoming, exit_geonormal) <= 0.0) incoming = reflect(incoming, exit_geonormal); // fold back out
                     h.normal = exit_normal;
+                    h.geonormal = exit_geonormal;
                     g_sss_exit = true;
                     g_sss_exit_pos = h.position;
-                    g_sss_exit_normal = exit_normal;
-                    g_sss_exit_axis = exit_normal; // folded cos^1 lobe around the normal == cos / pi
+                    g_sss_exit_normal = exit_geonormal;
+                    g_sss_exit_axis = exit_normal; // cos^1 lobe around the shading normal folded at the surface == cos / pi
                     g_sss_exit_exponent = 1.0;
                 }
             } else {
@@ -960,7 +975,7 @@ vec3 sample_direct_light_volume(vec3 pos, vec3 travel_dir, vec3 albedo) {
     uint tid = 0;
     Hit shit = trace(sray, tid);
     if (eid != tid || shit.distance <= 0.0) return vec3(0.0);
-    float cos_light = max(dot(shit.normal, -to_light), 0.0);
+    float cos_light = max(dot(shit.geonormal, -to_light), 0.0);
     if (cos_light <= 0.0) return vec3(0.0);
     vec3 emission = emission_at(tid, shit);
     float p_area = pmf / area;
@@ -1055,7 +1070,7 @@ vec3 pathtrace(Ray ray, inout uint hit_id, inout float hit_distance) {
             break;
         }
 
-        rd_transfer(g_rd, ray.direction, h.distance, surface_geometric_normal(hid));
+        rd_transfer(g_rd, ray.direction, h.distance, h.geonormal);
         SurfaceTexcoord st = surface_texcoord(hid, h.uv, g_rd, true);
         bool textured = false;
         for (uint k = 0u; k < MATERIAL_TEXTURE_SLOTS; k++) textured = textured || material.textures[k] != 0u;
@@ -1134,6 +1149,7 @@ vec3 pathtrace(Ray ray, inout uint hit_id, inout float hit_distance) {
                 Hit h2 = h;
                 h2.position += EPS * incoming;
                 h2.normal *= -1;
+                h2.geonormal *= -1;
                 vec3 light = sample_scene_lights(incoming, h2, material, false);
                 radiance += min(throughput * light, max_contribution);
             }
@@ -1144,7 +1160,7 @@ vec3 pathtrace(Ray ray, inout uint hit_id, inout float hit_distance) {
         float p = russian_roulette(throughput);
         if (random() > p) break;
         throughput /= p;
-        ray.position = epsilon_offset(h.position, dot(incoming, h.normal) > 0.0 ? h.normal : -h.normal);
+        ray.position = epsilon_offset(h.position, dot(incoming, h.geonormal) > 0.0 ? h.geonormal : -h.geonormal);
         ray.direction = incoming;
         if (reflective) count_emission = true;
         else count_emission = ubo.direct == 0;

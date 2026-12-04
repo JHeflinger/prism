@@ -93,7 +93,10 @@ ManifoldMesh GenerateManifoldMesh(const ARRLIST_vec4 vertices, const ARRLIST_vec
     for (size_t i = 0; i < triangles.size; i++) {
         uint32_t base = i * 3;
         mesh.faces.data[i].halfedge = base;
-        mesh.halfedges.data[i].twin = (uint32_t)-1;
+        mesh.faces.data[i].material = triangles.data[i].material;
+        mesh.halfedges.data[base + 0].twin = (uint32_t)-1;
+        mesh.halfedges.data[base + 1].twin = (uint32_t)-1;
+        mesh.halfedges.data[base + 2].twin = (uint32_t)-1;
         mesh.halfedges.data[base + 0].face = i;
         mesh.halfedges.data[base + 1].face = i;
         mesh.halfedges.data[base + 2].face = i;
@@ -148,9 +151,9 @@ ManifoldMesh GenerateManifoldMesh(const ARRLIST_vec4 vertices, const ARRLIST_vec
             uint32_t he = HASHMAP_Edge_get(&map, ip);
             mesh.edges.data[edgeind].halfedge = he;
             mesh.halfedges.data[he].edge = edgeind;
-            mesh.halfedges.data[mesh.halfedges.data[he].twin].edge = edgeind;
+            if (mesh.halfedges.data[he].twin != (uint32_t)-1) mesh.halfedges.data[mesh.halfedges.data[he].twin].edge = edgeind; // borders have none
             uint32_t v1 = mesh.halfedges.data[he].vertex;
-            uint32_t v2 = mesh.halfedges.data[mesh.halfedges.data[he].twin].vertex;
+            uint32_t v2 = mesh.halfedges.data[mesh.halfedges.data[he].next].vertex;
             vec3 dist;
             glm_vec3_sub(mesh.vertices.data[v1].position, mesh.vertices.data[v2].position, dist);
             mesh.sigma += glm_vec3_norm(dist);
@@ -364,8 +367,8 @@ void EdgeSplit(ManifoldMesh* manifold, uint32_t edge) {
         ((v2s.position[1] - v4s.position[1])/2.0f) + v4s.position[1],
         ((v2s.position[2] - v4s.position[2])/2.0f) + v4s.position[2]
     }, {0, 0, 0}}); // note that we are assuming we will not be using normals
-    ARRLIST_ManifoldFace_add(&(manifold->faces), (ManifoldFace) { h6 });
-    ARRLIST_ManifoldFace_add(&(manifold->faces), (ManifoldFace) { h2 });
+    ARRLIST_ManifoldFace_add(&(manifold->faces), (ManifoldFace) { h6, manifold->faces.data[f2].material }); // h6 was in f2
+    ARRLIST_ManifoldFace_add(&(manifold->faces), (ManifoldFace) { h2, manifold->faces.data[f1].material }); // h2 was in f1
     ARRLIST_ManifoldEdge_add(&(manifold->edges), (ManifoldEdge) { h7 });
     ARRLIST_ManifoldEdge_add(&(manifold->edges), (ManifoldEdge) { h9 });
     ARRLIST_ManifoldEdge_add(&(manifold->edges), (ManifoldEdge) { h11 });
@@ -496,38 +499,32 @@ void SaveManifoldOBJ(const char* path, ManifoldMesh* manifold) {
     fclose(file);
 }
 
-void ReformatFromManifold(Geometry* geometry) {
-    ARRLIST_vec4_wipe(&(geometry->vertices));
-    ARRLIST_vec4_wipe(&(geometry->normals));
-    ARRLIST_Triangle_wipe(&(geometry->triangles));
-    ARRLIST_TriangleID_wipe(&(geometry->emissives));
-    ARRLIST_Edge_wipe(&(geometry->edges));
-    HASHMAP_EdgeGlue_clear(&(geometry->glue));
-    HASHMAP_Locks_clear(&(geometry->locks));
-    uint32_t* vertex_remapping = EZ_ALLOC(geometry->manifold.vertices.size, sizeof(uint32_t));
-    size_t new_v_ind = 0;
-    for (size_t i = 0; i < geometry->manifold.vertices.size; i++) {
-        if (geometry->manifold.vertices.data[i].halfedge == (uint32_t)-1) {
+// the live vertices and faces of a manifold as a compact mesh (local vertex indices, face materials, no normals or uvs)
+void ManifoldToMesh(const ManifoldMesh* manifold, ARRLIST_vec4* vertices, ARRLIST_Triangle* triangles) {
+    ARRLIST_vec4_wipe(vertices);
+    ARRLIST_Triangle_wipe(triangles);
+    uint32_t* vertex_remapping = EZ_MINALLOC(manifold->vertices.size, sizeof(uint32_t));
+    uint32_t new_v_ind = 0;
+    for (size_t i = 0; i < manifold->vertices.size; i++) {
+        if (manifold->vertices.data[i].halfedge == (uint32_t)-1) {
             vertex_remapping[i] = (uint32_t)-1;
         } else {
             vertex_remapping[i] = new_v_ind++;
-            SubmitVertex(geometry->manifold.vertices.data[i].position);
+            vec4 v = { manifold->vertices.data[i].position[0], manifold->vertices.data[i].position[1], manifold->vertices.data[i].position[2], 0.0f };
+            ARRLIST_vec4_add(vertices, v);
         }
     }
-    for (size_t i = 0; i < geometry->manifold.faces.size; i++) {
-        uint32_t he = geometry->manifold.faces.data[i].halfedge;
+    for (size_t i = 0; i < manifold->faces.size; i++) {
+        uint32_t he = manifold->faces.data[i].halfedge;
         if (he != (uint32_t)-1) {
             uint32_t v1, v2, v3;
-            v1 = vertex_remapping[geometry->manifold.halfedges.data[he].vertex];
-            v2 = vertex_remapping[geometry->manifold.halfedges.data[geometry->manifold.halfedges.data[he].next].vertex];
-            v3 = vertex_remapping[geometry->manifold.halfedges.data[geometry->manifold.halfedges.data[geometry->manifold.halfedges.data[he].next].next].vertex];
-            SubmitTriangle((Triangle){ v1, v2, v3, (uint32_t)-1, (uint32_t)-1, (uint32_t)-1, 0, NO_UVS });
+            v1 = vertex_remapping[manifold->halfedges.data[he].vertex];
+            v2 = vertex_remapping[manifold->halfedges.data[manifold->halfedges.data[he].next].vertex];
+            v3 = vertex_remapping[manifold->halfedges.data[manifold->halfedges.data[manifold->halfedges.data[he].next].next].vertex];
+            ARRLIST_Triangle_add(triangles, (Triangle){ v1, v2, v3, (uint32_t)-1, (uint32_t)-1, (uint32_t)-1, manifold->faces.data[i].material, NO_UVS });
         }
     }
     EZ_FREE(vertex_remapping);
-    UpdateTriangles();
-    UpdateVertices();
-    UpdateNormals();
 }
 
 void SerialSubdivide(ManifoldMesh* manifold) {
@@ -695,7 +692,10 @@ void SerialSimplify(ManifoldMesh* manifold, size_t reduction) {
 
     // collapse targets 
     for (size_t i = 0; i < reduction; i++) {
-        if (pq.size == 0) logerror("Unable to simplify a mesh into a negative number of edges");
+        if (pq.size == 0) {
+            logerror("Ran out of valid edge collapses while simplifying");
+            break;
+        }
         CollapseTarget target = PQUEUE_CollapseTarget_pop(&pq);
         uint32_t edge = target.edge;
         if (!IsValidCollapse(manifold, edge)) {

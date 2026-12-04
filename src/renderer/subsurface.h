@@ -86,6 +86,8 @@ void SubsurfaceClear();
 
 void SubsurfaceMeshDeleted(size_t mesh);
 
+void SubsurfaceMeshChanged(size_t mesh);
+
 BOOL SubsurfacePreviewCloud(size_t mesh);
 
 uint32_t* SubsurfaceSerialize(size_t* words);

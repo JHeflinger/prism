@@ -7,6 +7,7 @@
 #include "renderer/texture.h"
 #include "renderer/animation.h"
 #include "renderer/rig.h"
+#include "renderer/geometry.h"
 #include "ui/shared.h"
 #include <data/input.h>
 #include <util/logger.h>
@@ -21,6 +22,12 @@ static EditType g_edit_type = EDIT_MATERIAL;
 static const char* g_light_types[] = { "Directional", "Spot", "Point", "Environment" };
 static uint32_t g_preview_level = 0;
 static MaterialID g_material_base = 0;
+static float g_smooth_angle = 30.0f;
+static uint32_t g_simplify_faces = 0;
+static float g_remesh_nudge = 0.5f;
+static float g_displace_amount = 0.01f;
+static float g_smoothen_amount = 0.3f;
+static uint32_t g_smoothen_passes = 1;
 
 typedef struct {
     SurfaceMaterial* material;
@@ -219,6 +226,72 @@ static void DrawEditLight(SceneLight* lref, char* name, float width, float heigh
     }
 }
 
+// an action in the left column with its parameter drawn after it in the right column
+static BOOL UIActionButton(const char* label) {
+    BOOL pressed = UIButton(label, LEFT_COLUMN_WIDTH - 20);
+    UIMoveCursor(0, -20);
+    UIColumnHeader("", LEFT_COLUMN_WIDTH);
+    return pressed;
+}
+
+static void DrawMeshOperations(size_t mesh, MeshDescriptor* md, float width) {
+    float sboxwidth = width - 20 - LEFT_COLUMN_WIDTH;
+    float half = (width - 30) / 2.0f;
+    BOOL editable = MeshIsolated(mesh);
+    UIMoveCursor(0, 15);
+    UIDividerLabeled(width, "Shading");
+    UIMoveCursor(0, 5);
+    if (!editable) DisableUI();
+    Vector2 row = UIGetCursor();
+    if (UIButton("Shade Smooth", half)) MeshSmoothNormals(mesh, 180.0f);
+    UISetCursor(row.x + half + 10, row.y);
+    if (UIButton("Shade Flat", half)) MeshFlatNormals(mesh);
+    if (UIActionButton("Smooth By Angle")) MeshSmoothNormals(mesh, g_smooth_angle);
+    UIDragFloat(&g_smooth_angle, 0.0f, 180.0f, 0.5f, sboxwidth);
+    UIMoveCursor(0, 15);
+    UIDividerLabeled(width, "Geometry");
+    UIMoveCursor(0, 5);
+    BOOL rigged = md->pose != (uint32_t)-1;
+    if (rigged) DisableUI();
+    if (UIButton("Subdivide", width - 20)) MeshSubdivide(mesh);
+    uint32_t tcount = md->tend - md->tstart + 1;
+    uint32_t fmax = tcount >= 4 ? tcount - 4 : 0;
+    if (g_simplify_faces > fmax) g_simplify_faces = fmax;
+    if (UIActionButton("Simplify")) MeshSimplify(mesh, g_simplify_faces);
+    UIDragUInt(&g_simplify_faces, 0, fmax, 1, sboxwidth);
+    if (UIActionButton("Remesh")) MeshRemesh(mesh, g_remesh_nudge);
+    UIDragFloat(&g_remesh_nudge, 0.0f, 1.0f, 0.001f, sboxwidth);
+    if (rigged && editable) EnableUI();
+    if (UIActionButton("Displace")) MeshDisplace(mesh, g_displace_amount);
+    UIDragFloat(&g_displace_amount, 0.0f, FLT_MAX, 0.001f, sboxwidth);
+    if (UIActionButton("Smoothen")) MeshSmoothen(mesh, g_smoothen_amount, g_smoothen_passes);
+    UIDragFloat(&g_smoothen_amount, 0.0f, FLT_MAX, 0.001f, sboxwidth);
+    UIColumnHeader("Smoothen Passes", LEFT_COLUMN_WIDTH);
+    UIDragUInt(&g_smoothen_passes, 1, 100, 1, sboxwidth);
+    EnableUI();
+    if (!editable) UIDrawSubtleText("shares vertices with another object");
+    else if (rigged) UIDrawSubtleText("rigged objects keep their topology");
+    UIMoveCursor(0, 15);
+    UIDividerLabeled(width, "Deformation");
+    UIMoveCursor(0, 5);
+    UIDrawSubtleText("scene wide, used when dragging locked vertices");
+    if (UIButton("Set Pose", width - 20)) SavePose();
+    UIColumnHeader("Iterations", LEFT_COLUMN_WIDTH);
+    UIDragUInt(&(RenderConfig()->arap.iterations), 0, 100, 1, sboxwidth);
+    UIColumnHeader("Style", LEFT_COLUMN_WIDTH);
+    UIDropdownMenu(sboxwidth, 2, ARAPModelLabels(), DropdownSelectARAPModel, NULL);
+    if (RenderConfig()->arap.style == 1) {
+        if (UIButton("Cubify", width - 20)) RigidDeform();
+        UIColumnHeader("ADMM Iterations", LEFT_COLUMN_WIDTH);
+        uint32_t admm = (uint32_t)RenderConfig()->arap.addm;
+        if (UIDragUInt(&admm, 1, 100, 1, sboxwidth)) RenderConfig()->arap.addm = admm;
+        UIColumnHeader("Lambda", LEFT_COLUMN_WIDTH);
+        UIDragFloat(&(RenderConfig()->arap.cube_lambda), 0.01f, 1.0f, 0.01f, sboxwidth);
+        UIColumnHeader("Rho", LEFT_COLUMN_WIDTH);
+        UIDragFloat(&(RenderConfig()->arap.cube_rho), 0.0001f, 0.1f, 0.0005f, sboxwidth);
+    }
+}
+
 static void DrawEditMesh(MeshDescriptor* md, char* name, float width, float height) {
     BOOL edited = FALSE;
     float sboxwidth = width - 20 - LEFT_COLUMN_WIDTH;
@@ -273,6 +346,7 @@ static void DrawEditMesh(MeshDescriptor* md, char* name, float width, float heig
             BOOL enabled = info.enabled;
             if (UICheckbox(&enabled)) SubsurfaceSetCloudEnabled(g_edit_item_index, enabled);
         }
+        DrawMeshOperations(g_edit_item_index, md, width);
     }
     if (md->pose != (uint32_t)-1 && md->pose / MAX_BONES < NumAnimations()) {
         MeshAnimation* anim = AnimationReference(md->pose / MAX_BONES);
@@ -307,14 +381,12 @@ static void DrawEditMesh(MeshDescriptor* md, char* name, float width, float heig
     disabled = FALSE;
     if (md->tend < md->tstart || md->tend == (TriangleID)-1) disabled = TRUE;
     if (disabled) DisableUI();
-    if (UIButton("Reset Material", LEFT_COLUMN_WIDTH - 20)) {
+    if (UIActionButton("Reset Material")) {
         for (TriangleID start = md->tstart; start <= md->tend; start++)
             TriangleReference(start)->material = g_material_base;
         UpdateTriangles();
         loginfo("Reset object \"%s\" material to \"%s\"", *MeshNameReference(g_edit_item_index), *MaterialNameReference(g_material_base));
     }
-    UIMoveCursor(0, -20);
-    UIColumnHeader("", LEFT_COLUMN_WIDTH);
     UIDropdownMenu(sboxwidth, NumMaterials(), MaterialNameReference(0), DropdownSelectBaseMaterial, &g_material_base);
     if (disabled) EnableUI();
 }

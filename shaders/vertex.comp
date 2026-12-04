@@ -4,6 +4,7 @@
 #import MeshDescriptorDef;
 #import VertexSkinDef;
 #import SplatDef;
+#import TriangleDef;
 
 layout(binding = 0) readonly #import VertexSSBODef;
 layout(binding = 1) #import TransformedVertexSSBODef;
@@ -14,12 +15,13 @@ layout(binding = 5) readonly #import SplatSourceSSBODef;
 layout(binding = 6) writeonly #import SplatSSBODef;
 layout(binding = 7) readonly #import NormalSSBODef;
 layout(binding = 8) #import TransformedNormalSSBODef;
+layout(binding = 9) readonly #import TriangleSSBODef;
 
 layout(push_constant) uniform VertexPushConstants {
     uint meshes;
     uint vertices;
     uint splats;
-    uint normals;
+    uint triangles;
 } pc;
 
 #import QuatToMat
@@ -74,25 +76,46 @@ void transform_vertex(uint id) {
     vertexIn[id] = vec4(newpos, originalVertexIn[id].w);
 }
 
-void transform_normal(uint id) {
-    vec3 normal = originalNormalIn[id];
-    if (pc.meshes == 0) {
-        normalIn[id] = normal;
-        return;
+uint find_triangle_transform(uint id) {
+    uint lo = 0;
+    uint hi = pc.meshes;
+    while (lo < hi) {
+        uint mid = lo + (hi - lo) / 2u;
+        if (transformsIn[mid].tstart <= id) lo = mid + 1u;
+        else hi = mid;
     }
-    uint mi = find_transform(id);
-    if (mi == -1) {
-        normalIn[id] = normal;
-        return;
+    if (lo == 0u) return uint(-1);
+    MeshDescriptor md = transformsIn[lo - 1u];
+    if (md.tend == uint(-1) || md.tend < md.tstart || id > md.tend) return uint(-1);
+    return lo - 1u;
+}
+
+void transform_normals(uint tid) {
+    Triangle tri = triangleIn[tid];
+    if (tri.an == uint(-1) || tri.bn == uint(-1) || tri.cn == uint(-1)) return;
+    uint mi = pc.meshes == 0 ? uint(-1) : find_triangle_transform(tid);
+    MeshDescriptor md;
+    mat3 normal_matrix = mat3(1.0);
+    if (mi != uint(-1)) {
+        md = transformsIn[mi];
+        normal_matrix = transpose(inverse(mat3(md.transform))); // non uniform scales skew normals
     }
-    MeshDescriptor md = transformsIn[mi];
-    if (md.disabled != 0) {
-        normalIn[id] = vec3(0);
-        return;
+    uint vs[3] = uint[3](tri.a, tri.b, tri.c);
+    uint ns[3] = uint[3](tri.an, tri.bn, tri.cn);
+    for (int k = 0; k < 3; k++) {
+        vec3 normal = originalNormalIn[ns[k]];
+        if (mi != uint(-1)) {
+            if (md.disabled != 0) {
+                normal = vec3(0);
+            } else {
+                if (md.pose != -1) animate_normal(normal, md.pose, skinIn[(vs[k] - md.start) + md.skinstart]);
+                normal = normal_matrix * normal;
+                float l = length(normal);
+                normal = l > 0.0 ? normal / l : normal;
+            }
+        }
+        normalIn[ns[k]] = normal;
     }
-    if (md.pose != -1)
-        animate_normal(normal, md.pose, skinIn[(id - md.start) + md.skinstart]);
-    normalIn[id] = normalize((md.transform * vec4(normal, 0.0)).xyz);
 }
 
 uint find_splat_transform(uint id) {
@@ -217,6 +240,6 @@ void transform_splat(uint id) {
 void main() {
     uint id = gl_GlobalInvocationID.x;
     if (id < pc.vertices) transform_vertex(id);
-    if (id < pc.normals) transform_normal(id);
+    if (id < pc.triangles) transform_normals(id);
     if (id < pc.splats) transform_splat(id);
 }

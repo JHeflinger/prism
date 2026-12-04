@@ -2406,6 +2406,19 @@ void SubsurfaceMeshDeleted(size_t mesh) {
     if (changed || g_cloud_count > 0) RebuildBuffer();
 }
 
+void SubsurfaceMeshChanged(size_t mesh) {
+    if (g_job.phase == SUBSURFACE_TRAINING && g_job.mesh == mesh) SubsurfaceTrainCancel();
+    BOOL changed = FALSE;
+    for (size_t i = 0; i < g_cloud_count; i++) {
+        if (g_clouds[i].mesh != mesh) continue;
+        RemoveCloudAt(i);
+        loginfo("Removed the subsurface cloud of mesh %zu - its surface changed, so it has to be trained again", mesh);
+        changed = TRUE;
+        break;
+    }
+    if (changed || g_cloud_count > 0) RebuildBuffer(); // other clouds follow their meshes' moved triangle ranges
+}
+
 BOOL SubsurfacePreviewCloud(size_t mesh) {
     Cloud* c = FindCloud(mesh);
     Geometry* geo = RendererGeometry();

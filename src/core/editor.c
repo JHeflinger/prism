@@ -12,7 +12,6 @@
 #include "ui/panels/settings.h"
 #include "ui/panels/baking.h"
 #include "ui/panels/edit.h"
-#include "ui/panels/mesh.h"
 #include "ui/panels/timeline.h"
 #include "ui/panels/rigging.h"
 #include <ui/panels/console.h>
@@ -50,7 +49,6 @@ static void InitEditor() {
     ARRLIST_Panel_add(&g_shared_panels, GenerateBakingPanel());
     ARRLIST_Panel_add(&g_shared_panels, GenerateViewportPanel());
     ARRLIST_Panel_add(&g_shared_panels, GenerateEditPanel());
-    ARRLIST_Panel_add(&g_shared_panels, GenerateMeshPanel());
     ARRLIST_Panel_add(&g_shared_panels, GenerateGraphPanel());
     ARRLIST_Panel_add(&g_shared_panels, GenerateConsolePanel());
     ARRLIST_Panel_add(&g_shared_panels, GenerateRecordingPanel());
@@ -61,8 +59,7 @@ static void InitEditor() {
     ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){{ 0 }, 350.0f, FALSE, TRUE, TRUE, FALSE});
     ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){{ 0 }, GetScreenHeight() - 420.0f, TRUE, TRUE, TRUE, FALSE});
     ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){"Edit Selected", 0.0f, FALSE, FALSE, FALSE, TRUE});
-    ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){"Rig", 0.0f, FALSE, FALSE, FALSE, TRUE});
-    ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){"Mesh", 0.0f, FALSE, FALSE, FALSE, FALSE});
+    ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){"Rig", 0.0f, FALSE, FALSE, FALSE, FALSE});
     ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){"Profiling", 0.0f, FALSE, FALSE, FALSE, TRUE});
     ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){"Console", 0.0f, FALSE, FALSE, FALSE, FALSE});
     ARRLIST_UIConfig_add(&g_default_ui_config, (UIConfig){{ 0 }, GetScreenHeight() - 290.0f, TRUE, TRUE, TRUE, FALSE});

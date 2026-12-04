@@ -59,7 +59,7 @@ vec3 shade(Ray ray, Hit hit) {
 
 vec3 shade_textured(Ray ray, Hit hit, uint tid, vec3 color) {
     RayDiff rd = rd_camera(ray);
-    rd_transfer(rd, ray.direction, hit.distance, surface_geometric_normal(tid));
+    rd_transfer(rd, ray.direction, hit.distance, hit.geonormal);
     uint mesh = surface_mesh(tid);
     uint tfilter = mesh != uint(-1) ? transformsIn[mesh].texfilter : TEXFILTER_BILINEAR;
     uint anisotaps = mesh != uint(-1) ? transformsIn[mesh].anisotaps : TEX_DEFAULT_ANISO;
@@ -108,6 +108,7 @@ bool splat_intersect(Ray ray, uint gaussian_ind, inout Hit hit) {
     vec3 localNormal = (o + d * t) * invScale;
     hit.normal = normalize(R * localNormal);
     if (dot(hit.normal, -ray.direction) < 0.0) hit.normal = -hit.normal;
+    hit.geonormal = hit.normal;
     hit.material = 0;
     return true;
 }
@@ -115,7 +116,7 @@ bool splat_intersect(Ray ray, uint gaussian_ind, inout Hit hit) {
 Hit splattrace(Ray ray, inout uint hit_id) {
     Hit hit;
     hit.distance = FLTMAX;
-    hit.material = 0; hit.normal = vec3(0); hit.position = vec3(0);
+    hit.material = 0; hit.normal = vec3(0); hit.geonormal = vec3(0); hit.position = vec3(0);
     if (ubo.splats == 0) { hit.distance = -1.0; return hit; }
     uint stack[MAX_RECURSIVE_DEPTH];
     int stack_ptr = 0;

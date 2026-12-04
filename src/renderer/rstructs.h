@@ -281,6 +281,7 @@ DECLARE_ARRLIST(ManifoldEdge);
 
 typedef struct {
     alignas(4) uint32_t halfedge;
+    alignas(4) MaterialID material;
 } ManifoldFace;
 DECLARE_ARRLIST(ManifoldFace);
 

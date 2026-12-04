@@ -5,6 +5,7 @@
 #include "renderer/vulkan/vinit.h"
 #include "renderer/animation.h"
 #include "renderer/processor.h"
+#include "renderer/geometry.h"
 #include "renderer/simulator.h"
 #include "renderer/overlay.h"
 #include "renderer/trainer.h"
@@ -299,17 +300,22 @@ static void RebuildConnectivity() {
     }
 }
 
-static void RemoveLockRange(VertexID first, size_t count) {
-    if (count == 0) return;
+static void ReplaceLockRange(VertexID first, size_t removed, size_t inserted) {
+    if (removed == 0 && inserted == 0) return;
     HASHMAP_Locks old = g_renderer.geometry.locks;
     g_renderer.geometry.locks = (HASHMAP_Locks){ 0 };
     for (size_t i = 0; i < old.capacity; i++) {
         if (old.entries[i].used != 1) continue;
         VertexID v = old.entries[i].key;
-        if (v >= first && v < first + count) continue;
-        HASHMAP_Locks_set(&(g_renderer.geometry.locks), v >= first + count ? (VertexID)(v - count) : v, old.entries[i].value);
+        if (v >= first && v < first + removed) continue;
+        HASHMAP_Locks_set(&(g_renderer.geometry.locks), v >= first + removed ? (VertexID)(v - removed + inserted) : v, old.entries[i].value);
     }
     EZ_FREE(old.entries);
+}
+
+static void RemoveLockRange(VertexID first, size_t count) {
+    if (count == 0) return;
+    ReplaceLockRange(first, count, 0);
 }
 
 static void FreeMeshAnimation(MeshAnimation* ref) {
@@ -541,6 +547,7 @@ void DestroyRenderer() {
     // clean geometry
     ClearScene(TRUE);
     CleanManifoldMesh(&(g_renderer.geometry.manifold));
+    CleanGeometryOperations();
     CleanARAP();
 
     // destroy cholmod
@@ -1369,103 +1376,6 @@ Triangle* TriangleReference(size_t index) {
 
 void UpdateTriangles() {
     g_renderer.geometry.changes.update_triangles = TRUE;
-}
-
-BOOL Subdivide() {
-    CleanManifoldMesh(&(g_renderer.geometry.manifold));
-    g_renderer.geometry.manifold = GenerateManifoldMesh(
-        g_renderer.geometry.vertices,
-        g_renderer.geometry.normals,
-        g_renderer.geometry.triangles);
-    if (!IsManifoldValid(&(g_renderer.geometry.manifold))) {
-        logerror("Mesh was not detected to be a valid manifold");
-        CleanManifoldMesh(&(g_renderer.geometry.manifold));
-        return FALSE;
-    } else {
-        SerialSubdivide(&(g_renderer.geometry.manifold));
-        ReformatFromManifold(&(g_renderer.geometry));
-        CleanManifoldMesh(&(g_renderer.geometry.manifold));
-        return TRUE;
-    }
-}
-
-BOOL Simplify(size_t faces) {
-    size_t iterations = ceil(((float)faces)/2.0f);
-    g_renderer.geometry.manifold = GenerateManifoldMesh(
-        g_renderer.geometry.vertices,
-        g_renderer.geometry.normals,
-        g_renderer.geometry.triangles);
-    if (!IsManifoldValid(&(g_renderer.geometry.manifold))) {
-        logerror("Mesh was not detected to be a valid manifold");
-        CleanManifoldMesh(&(g_renderer.geometry.manifold));
-        return FALSE;
-    } else {
-        SerialSimplify(&(g_renderer.geometry.manifold), iterations);
-        ReformatFromManifold(&(g_renderer.geometry));
-        CleanManifoldMesh(&(g_renderer.geometry.manifold));
-        return TRUE;
-    }
-}
-
-void Displace(float displacement) {
-    vec3* normals = EZ_ALLOC(g_renderer.geometry.vertices.size, sizeof(vec3));
-    for (size_t i = 0; i < g_renderer.geometry.triangles.size; i++) {
-        vec3 e1, e2, normal;
-        uint32_t av = g_renderer.geometry.triangles.data[i].a;
-        uint32_t bv = g_renderer.geometry.triangles.data[i].b;
-        uint32_t cv = g_renderer.geometry.triangles.data[i].c;
-        glm_vec3_sub(g_renderer.geometry.vertices.data[bv], g_renderer.geometry.vertices.data[av], e1);
-        glm_vec3_sub(g_renderer.geometry.vertices.data[cv], g_renderer.geometry.vertices.data[av], e2);
-        glm_vec3_cross(e1, e2, normal);
-        glm_vec3_normalize(normal);
-        glm_vec3_add(normal, normals[av], normals[av]);
-        glm_vec3_add(normal, normals[bv], normals[bv]);
-        glm_vec3_add(normal, normals[cv], normals[cv]);
-    }
-    for (size_t i = 0; i < g_renderer.geometry.vertices.size; i++) {
-        glm_vec3_normalize(normals[i]);
-        float dval = ((((float)rand()) / ((float)RAND_MAX)) * displacement) - (displacement/2.0f);
-        glm_vec3_scale(normals[i], dval, normals[i]);
-        glm_vec3_add(g_renderer.geometry.vertices.data[i], normals[i], g_renderer.geometry.vertices.data[i]);
-    }
-    EZ_FREE(normals);
-    UpdateVertices();
-}
-
-BOOL Smoothen(float smoothening) {
-    CleanManifoldMesh(&(g_renderer.geometry.manifold));
-    g_renderer.geometry.manifold = GenerateManifoldMesh(
-        g_renderer.geometry.vertices,
-        g_renderer.geometry.normals,
-        g_renderer.geometry.triangles);
-    if (!IsManifoldValid(&(g_renderer.geometry.manifold))) {
-        logerror("Mesh was not detected to be a valid manifold");
-        CleanManifoldMesh(&(g_renderer.geometry.manifold));
-        return FALSE;
-    } else {
-        SerialFilter(&(g_renderer.geometry.manifold), smoothening);
-        ReformatFromManifold(&(g_renderer.geometry));
-        CleanManifoldMesh(&(g_renderer.geometry.manifold));
-        return TRUE;
-    }
-}
-
-BOOL Remesh(float nudge) {
-    CleanManifoldMesh(&(g_renderer.geometry.manifold));
-    g_renderer.geometry.manifold = GenerateManifoldMesh(
-        g_renderer.geometry.vertices,
-        g_renderer.geometry.normals,
-        g_renderer.geometry.triangles);
-    if (!IsManifoldValid(&(g_renderer.geometry.manifold))) {
-        logerror("Mesh was not detected to be a valid manifold");
-        CleanManifoldMesh(&(g_renderer.geometry.manifold));
-        return FALSE;
-    } else {
-        SerialRemesh(&(g_renderer.geometry.manifold), nudge);
-        ReformatFromManifold(&(g_renderer.geometry));
-        CleanManifoldMesh(&(g_renderer.geometry.manifold));
-        return TRUE;
-    }
 }
 
 void SavePose() {
@@ -2308,6 +2218,218 @@ BOOL DeleteVertex(VertexID id) {
     return TRUE;
 }
 
+static size_t ExclusiveAttributeRange(size_t tstart, size_t tcount, BOOL uvs, uint32_t* first) {
+    size_t available = uvs ? g_renderer.geometry.uvs.size : g_renderer.geometry.normals.size;
+    uint32_t amin = UINT32_MAX;
+    uint32_t amax = 0;
+    for (size_t t = tstart; t < tstart + tcount; t++) {
+        Triangle* tri = &(g_renderer.geometry.triangles.data[t]);
+        uint32_t as[] = { uvs ? tri->at : tri->an, uvs ? tri->bt : tri->bn, uvs ? tri->ct : tri->cn };
+        for (size_t k = 0; k < 3; k++) {
+            if (as[k] == (uint32_t)-1) continue;
+            if (as[k] < amin) amin = as[k];
+            if (as[k] > amax) amax = as[k];
+        }
+    }
+    if (!(amin <= amax && amax < available)) return 0;
+    for (size_t t = 0; t < g_renderer.geometry.triangles.size; t++) {
+        if (t >= tstart && t < tstart + tcount) continue;
+        Triangle* tri = &(g_renderer.geometry.triangles.data[t]);
+        uint32_t as[] = { uvs ? tri->at : tri->an, uvs ? tri->bt : tri->bn, uvs ? tri->ct : tri->cn };
+        for (size_t k = 0; k < 3; k++)
+            if (as[k] != (uint32_t)-1 && as[k] >= amin && as[k] <= amax) return 0;
+    }
+    *first = amin;
+    return (size_t)amax - amin + 1;
+}
+
+static void RemoveAttributeRange(BOOL uvs, uint32_t first, size_t count) {
+    if (count == 0) return;
+    if (uvs) ARRLIST_REMOVE_RANGE(g_renderer.geometry.uvs, first, count)
+    else ARRLIST_REMOVE_RANGE(g_renderer.geometry.normals, first, count)
+    for (size_t t = 0; t < g_renderer.geometry.triangles.size; t++) {
+        Triangle* tri = &(g_renderer.geometry.triangles.data[t]);
+        uint32_t* as[] = { uvs ? &(tri->at) : &(tri->an), uvs ? &(tri->bt) : &(tri->bn), uvs ? &(tri->ct) : &(tri->cn) };
+        for (size_t k = 0; k < 3; k++)
+            if (*(as[k]) != (uint32_t)-1 && *(as[k]) >= first + count) *(as[k]) -= (uint32_t)count;
+    }
+}
+
+#define ARRLIST_SPLICE_RANGE(list, first, removed, src, count) { \
+    size_t _sr_first = (first), _sr_removed = (removed), _sr_count = (count); \
+    size_t _sr_size = (list).size - _sr_removed + _sr_count; \
+    if (_sr_size > (list).maxsize) { \
+        size_t _sr_max = (list).maxsize ? (list).maxsize : 1; \
+        while (_sr_max < _sr_size) _sr_max *= 2; \
+        (list).data = (list).maxsize ? EZ_REALLOC((list).data, _sr_max, sizeof(*((list).data))) : EZ_ALLOC(_sr_max, sizeof(*((list).data))); \
+        (list).maxsize = _sr_max; \
+    } \
+    memmove(&((list).data[_sr_first + _sr_count]), &((list).data[_sr_first + _sr_removed]), \
+        ((list).size - _sr_first - _sr_removed) * sizeof(*((list).data))); \
+    if (_sr_count > 0) memcpy(&((list).data[_sr_first]), (src), _sr_count * sizeof(*((list).data))); \
+    (list).size = _sr_size; \
+}
+
+static BOOL MeshRanges(size_t id, size_t* vcount, size_t* tcount) {
+    MeshDescriptor* md = &(g_renderer.geometry.meshes.data[id]);
+    BOOL has_tris = !(md->tend < md->tstart || md->tend == (TriangleID)-1);
+    BOOL has_verts = !(md->end < md->start || md->end == (VertexID)-1);
+    *tcount = has_tris ? (size_t)md->tend - md->tstart + 1 : 0;
+    *vcount = has_verts ? (size_t)md->end - md->start + 1 : 0;
+    return has_tris && has_verts &&
+        md->tstart + *tcount <= g_renderer.geometry.triangles.size && md->start + *vcount <= g_renderer.geometry.vertices.size;
+}
+
+void UpdateMeshBounds(size_t id) {
+    EZ_ASSERT(id < g_renderer.geometry.meshes.size, "Cannot update the bounds of a non-existant mesh");
+    MeshDescriptor* md = &(g_renderer.geometry.meshes.data[id]);
+    size_t vcount, tcount;
+    if (!MeshRanges(id, &vcount, &tcount)) return;
+    vec3 min = { FLT_MAX, FLT_MAX, FLT_MAX };
+    vec3 max = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+    for (size_t v = md->start; v < md->start + vcount; v++) {
+        glm_vec3_minv(g_renderer.geometry.vertices.data[v], min, min);
+        glm_vec3_maxv(g_renderer.geometry.vertices.data[v], max, max);
+    }
+    for (int i = 0; i < 3; i++) {
+        md->center[i] = (min[i] + max[i]) * 0.5f;
+        md->extents[i] = (max[i] - min[i]) * 0.5f;
+    }
+    UpdateMeshes();
+}
+
+BOOL MeshIsolated(size_t id) {
+    EZ_ASSERT(id < g_renderer.geometry.meshes.size, "Cannot inspect a non-existant mesh");
+    MeshDescriptor* md = &(g_renderer.geometry.meshes.data[id]);
+    size_t vcount, tcount;
+    if (!MeshRanges(id, &vcount, &tcount)) return FALSE;
+    for (size_t t = 0; t < g_renderer.geometry.triangles.size; t++) {
+        BOOL own = t >= md->tstart && t < md->tstart + tcount;
+        Triangle* tri = &(g_renderer.geometry.triangles.data[t]);
+        VertexID vs[] = { tri->a, tri->b, tri->c };
+        for (size_t k = 0; k < 3; k++)
+            if (own != (vs[k] >= md->start && vs[k] < md->start + vcount)) return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL ReplaceMeshGeometry(size_t id, const vec4* vertices, size_t nv, const Triangle* triangles, size_t nt) {
+    EZ_ASSERT(id < g_renderer.geometry.meshes.size, "Cannot replace the geometry of a non-existant mesh");
+    MeshDescriptor md = g_renderer.geometry.meshes.data[id];
+    size_t vcount, tcount;
+    if (nv == 0 || nt == 0 || !MeshIsolated(id) || !MeshRanges(id, &vcount, &tcount)) {
+        logerror("Mesh %zu does not own a separate set of triangles and vertices that can be replaced", id);
+        return FALSE;
+    }
+    if (md.pose != (uint32_t)-1) {
+        logerror("Mesh %zu is rigged - changing its vertices would invalidate the skin", id);
+        return FALSE;
+    }
+    for (size_t t = 0; t < nt; t++) {
+        if (triangles[t].a >= nv || triangles[t].b >= nv || triangles[t].c >= nv || triangles[t].material >= g_renderer.geometry.materials.size) {
+            logerror("Replacement triangle %zu of mesh %zu is invalid", t, id);
+            return FALSE;
+        }
+    }
+
+    // attributes only the old triangles used go away with them
+    uint32_t nfirst = 0, ufirst = 0;
+    size_t ncount = ExclusiveAttributeRange(md.tstart, tcount, FALSE, &nfirst);
+    size_t ucount = ExclusiveAttributeRange(md.tstart, tcount, TRUE, &ufirst);
+    RemoveAttributeRange(FALSE, nfirst, ncount);
+    RemoveAttributeRange(TRUE, ufirst, ucount);
+
+    // splice in the new triangles and vertices, then move everything that comes after them
+    Triangle* placed = EZ_ALLOC(nt, sizeof(Triangle));
+    for (size_t t = 0; t < nt; t++) {
+        placed[t] = triangles[t];
+        placed[t].a += md.start;
+        placed[t].b += md.start;
+        placed[t].c += md.start;
+        placed[t].an = placed[t].bn = placed[t].cn = (uint32_t)-1;
+        placed[t].at = placed[t].bt = placed[t].ct = NO_UV;
+    }
+    ARRLIST_SPLICE_RANGE(g_renderer.geometry.triangles, md.tstart, tcount, placed, nt);
+    EZ_FREE(placed);
+    ARRLIST_SPLICE_RANGE(g_renderer.geometry.vertices, md.start, vcount, vertices, nv);
+    int64_t dv = (int64_t)nv - (int64_t)vcount;
+    int64_t dt = (int64_t)nt - (int64_t)tcount;
+    for (size_t t = 0; t < g_renderer.geometry.triangles.size; t++) {
+        if (t >= md.tstart && t < md.tstart + nt) continue;
+        Triangle* tri = &(g_renderer.geometry.triangles.data[t]);
+        if (tri->a >= md.start + vcount) tri->a = (VertexID)(tri->a + dv);
+        if (tri->b >= md.start + vcount) tri->b = (VertexID)(tri->b + dv);
+        if (tri->c >= md.start + vcount) tri->c = (VertexID)(tri->c + dv);
+    }
+    for (size_t i = 0; i < g_renderer.geometry.meshes.size; i++) {
+        MeshDescriptor* other = &(g_renderer.geometry.meshes.data[i]);
+        if (i == id) {
+            other->end = (VertexID)(md.start + nv - 1);
+            other->tend = (TriangleID)(md.tstart + nt - 1);
+            continue;
+        }
+        if (other->tstart >= md.tstart + tcount) {
+            other->tstart = (TriangleID)(other->tstart + dt);
+            if (other->tend != (TriangleID)-1) other->tend = (TriangleID)(other->tend + dt);
+        }
+        if (other->start >= md.start + vcount) {
+            other->start = (VertexID)(other->start + dv);
+            if (other->end != (VertexID)-1) other->end = (VertexID)(other->end + dv);
+        }
+    }
+    ReplaceLockRange(md.start, vcount, nv);
+    RebuildConnectivity();
+    if (g_renderer.geometry.emissives.size > 0) RefreshEmissives();
+    EditType type;
+    size_t index;
+    if (GetEditTarget(&type, &index) && (type == EDIT_SINGLE_TRIANGLE || type == EDIT_SINGLE_VERTEX))
+        DeselectEditTarget();
+    SubsurfaceMeshChanged(id);
+    UpdateMeshBounds(id);
+    UpdateNormals();
+    UpdateUVs();
+    UpdateVertices();
+    UpdateTriangles();
+    UpdateMeshes();
+    UpdateEmissives();
+    return TRUE;
+}
+
+BOOL ReplaceMeshNormals(size_t id, const vec3* normals, size_t nn, const uint32_t* corners) {
+    EZ_ASSERT(id < g_renderer.geometry.meshes.size, "Cannot replace the normals of a non-existant mesh");
+    MeshDescriptor* md = &(g_renderer.geometry.meshes.data[id]);
+    size_t vcount, tcount;
+    if (!MeshRanges(id, &vcount, &tcount)) {
+        logerror("Mesh %zu has no triangles to set normals on", id);
+        return FALSE;
+    }
+    if (corners != NULL) {
+        for (size_t c = 0; c < tcount * 3; c++) {
+            if (corners[c] >= nn) {
+                logerror("Normal corner %zu of mesh %zu is out of range", c, id);
+                return FALSE;
+            }
+        }
+    }
+    uint32_t first = 0;
+    size_t count = ExclusiveAttributeRange(md->tstart, tcount, FALSE, &first);
+    RemoveAttributeRange(FALSE, first, count);
+    uint32_t base = (uint32_t)g_renderer.geometry.normals.size;
+    for (size_t i = 0; corners != NULL && i < nn; i++) {
+        vec4 n = { normals[i][0], normals[i][1], normals[i][2], 0.0f };
+        ARRLIST_vec4_add(&(g_renderer.geometry.normals), n);
+    }
+    for (size_t t = 0; t < tcount; t++) {
+        Triangle* tri = &(g_renderer.geometry.triangles.data[md->tstart + t]);
+        tri->an = corners != NULL ? base + corners[3 * t + 0] : (uint32_t)-1;
+        tri->bn = corners != NULL ? base + corners[3 * t + 1] : (uint32_t)-1;
+        tri->cn = corners != NULL ? base + corners[3 * t + 2] : (uint32_t)-1;
+    }
+    UpdateNormals();
+    UpdateTriangles();
+    return TRUE;
+}
+
 BOOL DeleteMesh(size_t id) {
     EZ_ASSERT(id < g_renderer.geometry.meshes.size, "Cannot delete a non-existant mesh");
     MeshDescriptor md = { 0 };
@@ -2323,66 +2445,30 @@ BOOL DeleteMesh(size_t id) {
         logerror("Mesh %zu describes triangles/vertices/splats outside of the scene", id);
         return FALSE;
     }
-    uint32_t nmin = UINT32_MAX;
-    uint32_t nmax = 0;
-    for (size_t t = md.tstart; t < md.tstart + tcount; t++) {
-        uint32_t ns[] = { g_renderer.geometry.triangles.data[t].an, g_renderer.geometry.triangles.data[t].bn, g_renderer.geometry.triangles.data[t].cn };
-        for (size_t k = 0; k < 3; k++) {
-            if (ns[k] == (uint32_t)-1) continue;
-            if (ns[k] < nmin) nmin = ns[k];
-            if (ns[k] > nmax) nmax = ns[k];
-        }
-    }
-    size_t ncount = (nmin <= nmax && nmax < g_renderer.geometry.normals.size) ? (size_t)nmax - nmin + 1 : 0;
-    uint32_t umin = UINT32_MAX;
-    uint32_t umax = 0;
-    for (size_t t = md.tstart; t < md.tstart + tcount; t++) {
-        uint32_t us[] = { g_renderer.geometry.triangles.data[t].at, g_renderer.geometry.triangles.data[t].bt, g_renderer.geometry.triangles.data[t].ct };
-        for (size_t k = 0; k < 3; k++) {
-            if (us[k] == NO_UV) continue;
-            if (us[k] < umin) umin = us[k];
-            if (us[k] > umax) umax = us[k];
-        }
-    }
-    size_t ucount = (umin <= umax && umax < g_renderer.geometry.uvs.size) ? (size_t)umax - umin + 1 : 0;
     for (size_t t = 0; t < g_renderer.geometry.triangles.size; t++) {
         if (t >= md.tstart && t < md.tstart + tcount) continue;
         Triangle tri = g_renderer.geometry.triangles.data[t];
         VertexID vs[] = { tri.a, tri.b, tri.c };
-        uint32_t ns[] = { tri.an, tri.bn, tri.cn };
         for (size_t k = 0; k < 3; k++) {
             if (vs[k] >= md.start && vs[k] < md.start + vcount) {
                 logerror("Cannot delete mesh %zu: triangle %zu outside of it uses its vertices", id, t);
                 return FALSE;
             }
-            if (ncount && ns[k] != (uint32_t)-1 && ns[k] >= nmin && ns[k] <= nmax) ncount = 0;
         }
-        uint32_t us[] = { tri.at, tri.bt, tri.ct };
-        for (size_t k = 0; k < 3; k++)
-            if (ucount && us[k] != NO_UV && us[k] >= umin && us[k] <= umax) ucount = 0; // shared, keep them
     }
+    uint32_t nfirst = 0, ufirst = 0;
+    size_t ncount = ExclusiveAttributeRange(md.tstart, tcount, FALSE, &nfirst);
+    size_t ucount = ExclusiveAttributeRange(md.tstart, tcount, TRUE, &ufirst);
+    RemoveAttributeRange(FALSE, nfirst, ncount);
+    RemoveAttributeRange(TRUE, ufirst, ucount);
     ARRLIST_REMOVE_RANGE(g_renderer.geometry.triangles, md.tstart, tcount);
-    for (size_t t = 0; t < g_renderer.geometry.triangles.size; t++) {
+    for (size_t t = 0; vcount && t < g_renderer.geometry.triangles.size; t++) {
         Triangle* tri = &(g_renderer.geometry.triangles.data[t]);
-        if (vcount) {
-            if (tri->a >= md.start + vcount) tri->a -= (uint32_t)vcount;
-            if (tri->b >= md.start + vcount) tri->b -= (uint32_t)vcount;
-            if (tri->c >= md.start + vcount) tri->c -= (uint32_t)vcount;
-        }
-        if (ncount) {
-            if (tri->an != (uint32_t)-1 && tri->an > nmax) tri->an -= (uint32_t)ncount;
-            if (tri->bn != (uint32_t)-1 && tri->bn > nmax) tri->bn -= (uint32_t)ncount;
-            if (tri->cn != (uint32_t)-1 && tri->cn > nmax) tri->cn -= (uint32_t)ncount;
-        }
-        if (ucount) {
-            if (tri->at != NO_UV && tri->at > umax) tri->at -= (uint32_t)ucount;
-            if (tri->bt != NO_UV && tri->bt > umax) tri->bt -= (uint32_t)ucount;
-            if (tri->ct != NO_UV && tri->ct > umax) tri->ct -= (uint32_t)ucount;
-        }
+        if (tri->a >= md.start + vcount) tri->a -= (uint32_t)vcount;
+        if (tri->b >= md.start + vcount) tri->b -= (uint32_t)vcount;
+        if (tri->c >= md.start + vcount) tri->c -= (uint32_t)vcount;
     }
     ARRLIST_REMOVE_RANGE(g_renderer.geometry.vertices, md.start, vcount);
-    if (ncount) ARRLIST_REMOVE_RANGE(g_renderer.geometry.normals, nmin, ncount);
-    if (ucount) ARRLIST_REMOVE_RANGE(g_renderer.geometry.uvs, umin, ucount);
     if (gcount) ARRLIST_REMOVE_RANGE(g_renderer.geometry.splats, md.sstart, gcount);
     size_t scount = 0;
     if (md.pose != (uint32_t)-1 && (size_t)md.skinstart + vcount <= g_renderer.geometry.skins.size) {

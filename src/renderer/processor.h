@@ -19,7 +19,7 @@ void DirectedEdgeCollapse(ManifoldMesh* manifold, uint32_t edge, vec3 position);
 
 void SaveManifoldOBJ(const char* path, ManifoldMesh* manifold);
 
-void ReformatFromManifold(Geometry* geometry);
+void ManifoldToMesh(const ManifoldMesh* manifold, ARRLIST_vec4* vertices, ARRLIST_Triangle* triangles);
 
 void SerialSubdivide(ManifoldMesh* manifold);
 
