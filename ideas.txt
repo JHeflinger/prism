@@ -1,9 +1,9 @@
 OPTIMIZATION MONTH!
-1. Quick & dirty optimizations (any-hit shadowing, 64-byte node layout, leaf triangle data)
-2. Render graph architecture (does this replace tgpu?)
-3. Wavefront splitting
-4. CWBVH and PLOC/H-PLOC
-5. ray sorting
-6. adaptive sampling
-7. Upscaling techniques
-8. TLAS/instancing
+[X] 1. Quick & dirty optimizations (any-hit shadowing, 64-byte node layout, leaf triangle data)
+[ ] 2. Render graph architecture (does this replace tgpu?)
+[ ] 3. Wavefront splitting
+[ ] 4. CWBVH and PLOC/H-PLOC
+[ ] 5. ray sorting
+[ ] 6. adaptive sampling
+[ ] 7. Upscaling techniques
+[ ] 8. TLAS/instancing
