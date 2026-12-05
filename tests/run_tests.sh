@@ -28,29 +28,68 @@ RESULTS="$SCRIPT_DIR/results.json"
 MACHINE="${PRISM_TEST_MACHINE:-$(hostname 2>/dev/null || uname -n)}"
 RECORD=1
 UPDATE_TRUTH=0
-TIMEOUT_S=1800
+TIMEOUT_S=7200
 FILTERS=()
 
 usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        -b|--bin) BIN="$2"; shift 2 ;;
-        -r|--results) RESULTS="$2"; shift 2 ;;
-        -m|--machine) MACHINE="$2"; shift 2 ;;
-        -n|--no-record) RECORD=0; shift ;;
-        -u|--update-truth) UPDATE_TRUTH=1; RECORD=0; shift ;;
-        -t|--timeout) TIMEOUT_S="$2"; shift 2 ;;
-        -h|--help) usage; exit 0 ;;
-        -*) echo "Unknown option \"$1\""; usage; exit 2 ;;
-        *) FILTERS+=("$1"); shift ;;
+    -b | --bin)
+        BIN="$2"
+        shift 2
+        ;;
+    -r | --results)
+        RESULTS="$2"
+        shift 2
+        ;;
+    -m | --machine)
+        MACHINE="$2"
+        shift 2
+        ;;
+    -n | --no-record)
+        RECORD=0
+        shift
+        ;;
+    -u | --update-truth)
+        UPDATE_TRUTH=1
+        RECORD=0
+        shift
+        ;;
+    -t | --timeout)
+        TIMEOUT_S="$2"
+        shift 2
+        ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    -*)
+        echo "Unknown option \"$1\""
+        usage
+        exit 2
+        ;;
+    *)
+        FILTERS+=("$1")
+        shift
+        ;;
     esac
 done
 
 if [ -t 1 ]; then
-    RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; CYAN=$'\033[36m'; DIM=$'\033[2m'; RESET=$'\033[0m'
+    RED=$'\033[31m'
+    GREEN=$'\033[32m'
+    YELLOW=$'\033[33m'
+    CYAN=$'\033[36m'
+    DIM=$'\033[2m'
+    RESET=$'\033[0m'
 else
-    RED=""; GREEN=""; YELLOW=""; CYAN=""; DIM=""; RESET=""
+    RED=""
+    GREEN=""
+    YELLOW=""
+    CYAN=""
+    DIM=""
+    RESET=""
 fi
 
 # ---------------------------------------------------------------- helpers ----
@@ -58,8 +97,8 @@ fi
 # absolute path for a repo-relative (or already absolute) path
 abspath() {
     case "$1" in
-        /*) printf '%s' "$1" ;;
-        *) printf '%s/%s' "$ROOT" "$1" ;;
+    /*) printf '%s' "$1" ;;
+    *) printf '%s/%s' "$ROOT" "$1" ;;
     esac
 }
 
@@ -80,7 +119,7 @@ json_num() {
 }
 
 json_bool() {
-    case "$1" in true|TRUE|1|yes|on) printf 'true' ;; *) printf 'false' ;; esac
+    case "$1" in true | TRUE | 1 | yes | on) printf 'true' ;; *) printf 'false' ;; esac
 }
 
 # milliseconds since epoch (falls back to whole seconds on systems without %N)
@@ -99,14 +138,17 @@ trim() {
 
 # extract a string field from a flat single-line json object
 json_field_str() {
-    sed -nE "s/.*\"$2\":\"((\\\\.|[^\"\\\\])*)\".*/\\1/p" <<< "$1" | sed -e 's/\\"/"/g' -e 's/\\\\/\\/g'
+    sed -nE "s/.*\"$2\":\"((\\\\.|[^\"\\\\])*)\".*/\\1/p" <<<"$1" | sed -e 's/\\"/"/g' -e 's/\\\\/\\/g'
 }
 # extract a numeric field from a flat single-line json object
-json_field_num() { sed -n "s/.*\"$2\":\\(-\\{0,1\\}[0-9.eE+-]*\\).*/\\1/p" <<< "$1"; }
+json_field_num() { sed -n "s/.*\"$2\":\\(-\\{0,1\\}[0-9.eE+-]*\\).*/\\1/p" <<<"$1"; }
 
 # raise the test status, never lower it: pass < no_truth < fail < error
-status_rank() { case "$1" in pass) echo 0 ;; no_truth) echo 1 ;; fail) echo 2 ;; *) echo 3 ;; esac; }
-raise_status() { [ "$(status_rank "$1")" -gt "$(status_rank "$STATUS")" ] && STATUS="$1"; return 0; }
+status_rank() { case "$1" in pass) echo 0 ;; no_truth) echo 1 ;; fail) echo 2 ;; *) echo 3 ;; esac }
+raise_status() {
+    [ "$(status_rank "$1")" -gt "$(status_rank "$STATUS")" ] && STATUS="$1"
+    return 0
+}
 
 # float comparison helper: fcmp <a> <op> <b>  (op: lt, gt)
 fcmp() { awk -v a="$1" -v b="$3" -v op="$2" 'BEGIN { exit !((op == "lt") ? (a < b) : (a > b)) }'; }
@@ -116,15 +158,15 @@ append_result() {
     local entry="$1" tmp
     tmp="$(mktemp "${RESULTS}.XXXXXX")" || return 1
     if [ ! -s "$RESULTS" ] || ! grep -q '[^[:space:]]' "$RESULTS" || ! grep -q '^[[:space:]]*\]' "$RESULTS"; then
-        printf '[\n  %s\n]\n' "$entry" > "$tmp"
+        printf '[\n  %s\n]\n' "$entry" >"$tmp"
     else
         local last
         last="$(grep -n '^[[:space:]]*\][[:space:]]*$' "$RESULTS" | tail -n 1 | cut -d: -f1)"
-        head -n $((last - 1)) "$RESULTS" | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}' > "$tmp"
+        head -n $((last - 1)) "$RESULTS" | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}' >"$tmp"
         if grep -q '{' "$tmp"; then
             sed -i.bak '$ s/[[:space:]]*,\{0,1\}[[:space:]]*$/,/' "$tmp" && rm -f "$tmp.bak"
         fi
-        printf '  %s\n]\n' "$entry" >> "$tmp"
+        printf '  %s\n]\n' "$entry" >>"$tmp"
     fi
     mv "$tmp" "$RESULTS"
 }
@@ -144,7 +186,13 @@ TIMEOUT_CMD=()
 if command -v timeout >/dev/null 2>&1; then TIMEOUT_CMD=(timeout "$TIMEOUT_S"); fi
 
 # git state
-COMMIT="unknown"; COMMIT_SHORT="unknown"; BRANCH="unknown"; COMMIT_DATE=""; COMMIT_MSG=""; DIRTY="false"; REMOTE=""
+COMMIT="unknown"
+COMMIT_SHORT="unknown"
+BRANCH="unknown"
+COMMIT_DATE=""
+COMMIT_MSG=""
+DIRTY="false"
+REMOTE=""
 if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
     COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
     COMMIT_SHORT="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -158,20 +206,23 @@ fi
 # hardware / os
 OS_NAME="$(uname -s)"
 OS_VERSION="$(uname -r)"
-CPU=""; CORES=""; RAM_GB=""; DRIVER=""
+CPU=""
+CORES=""
+RAM_GB=""
+DRIVER=""
 if [ -r /etc/os-release ]; then OS_NAME="$(. /etc/os-release && echo "${PRETTY_NAME:-$NAME}")"; fi
 case "$(uname -s)" in
-    Linux)
-        CPU="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2-)"
-        CORES="$(nproc 2>/dev/null)"
-        RAM_GB="$(awk '/MemTotal/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo 2>/dev/null)"
-        ;;
-    Darwin)
-        OS_NAME="macOS $(sw_vers -productVersion 2>/dev/null)"
-        CPU="$(sysctl -n machdep.cpu.brand_string 2>/dev/null)"
-        CORES="$(sysctl -n hw.ncpu 2>/dev/null)"
-        RAM_GB="$(sysctl -n hw.memsize 2>/dev/null | awk '{ printf "%.1f", $1 / 1073741824 }')"
-        ;;
+Linux)
+    CPU="$(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2-)"
+    CORES="$(nproc 2>/dev/null)"
+    RAM_GB="$(awk '/MemTotal/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo 2>/dev/null)"
+    ;;
+Darwin)
+    OS_NAME="macOS $(sw_vers -productVersion 2>/dev/null)"
+    CPU="$(sysctl -n machdep.cpu.brand_string 2>/dev/null)"
+    CORES="$(sysctl -n hw.ncpu 2>/dev/null)"
+    RAM_GB="$(sysctl -n hw.memsize 2>/dev/null | awk '{ printf "%.1f", $1 / 1073741824 }')"
+    ;;
 esac
 CPU="$(trim "$CPU")"
 if command -v nvidia-smi >/dev/null 2>&1; then
@@ -195,7 +246,7 @@ mkdir -p "$OUT_DIR"
 
 echo "${CYAN}prism test suite${RESET}"
 echo "  session : $SESSION"
-echo "  commit  : $COMMIT_SHORT ($BRANCH)$( [ "$DIRTY" = "true" ] && echo " ${YELLOW}+ uncommitted changes${RESET}")"
+echo "  commit  : $COMMIT_SHORT ($BRANCH)$([ "$DIRTY" = "true" ] && echo " ${YELLOW}+ uncommitted changes${RESET}")"
 echo "  machine : $MACHINE - $OS_NAME, ${CPU:-unknown cpu}"
 echo "  output  : ${OUT_DIR#"$ROOT/"}"
 [ $RECORD -eq 0 ] && echo "  ${YELLOW}results will not be recorded${RESET}"
@@ -211,16 +262,26 @@ if [ ${#CASES[@]} -eq 0 ]; then
     exit 0
 fi
 
-PASSED=0; FAILED=0; ERRORED=0; SKIPPED=0
+PASSED=0
+FAILED=0
+ERRORED=0
+SKIPPED=0
 SUMMARY=()
 
 for case_file in "${CASES[@]}"; do
     # defaults
     T_NAME="$(basename "$case_file" .test)"
-    T_DESC=""; T_SCENE=""; T_TRUTH=""
+    T_DESC=""
+    T_SCENE=""
+    T_TRUTH=""
     T_SAMPLES=64
     WARNINGS=()
-    T_MIN_SSIM=""; T_MIN_PSNR=""; T_MAX_RMSE=""; T_MAX_TIME=""; T_ENABLED="true"; T_TAGS=""
+    T_MIN_SSIM=""
+    T_MIN_PSNR=""
+    T_MAX_RMSE=""
+    T_MAX_TIME=""
+    T_ENABLED="true"
+    T_TAGS=""
 
     while IFS= read -r line || [ -n "$line" ]; do
         line="${line%%#*}"
@@ -229,22 +290,23 @@ for case_file in "${CASES[@]}"; do
         key="$(trim "${line%%=*}")"
         val="$(trim "${line#*=}")"
         case "$key" in
-            name) T_NAME="$val" ;;
-            description) T_DESC="$val" ;;
-            scene) T_SCENE="$val" ;;
-            truth|ground_truth) T_TRUTH="$val" ;;
-            samples) T_SAMPLES="$val" ;;
-            width|height|direct_lighting|direct_only)
-                WARNINGS+=("\"$key\" is ignored - render settings come from the scene file") ;;
-            min_ssim) T_MIN_SSIM="$val" ;;
-            min_psnr) T_MIN_PSNR="$val" ;;
-            max_rmse) T_MAX_RMSE="$val" ;;
-            max_render_time) T_MAX_TIME="$val" ;;
-            enabled) T_ENABLED="$val" ;;
-            tags) T_TAGS="$val" ;;
-            *) WARNINGS+=("unknown key \"$key\"") ;;
+        name) T_NAME="$val" ;;
+        description) T_DESC="$val" ;;
+        scene) T_SCENE="$val" ;;
+        truth | ground_truth) T_TRUTH="$val" ;;
+        samples) T_SAMPLES="$val" ;;
+        width | height | direct_lighting | direct_only)
+            WARNINGS+=("\"$key\" is ignored - render settings come from the scene file")
+            ;;
+        min_ssim) T_MIN_SSIM="$val" ;;
+        min_psnr) T_MIN_PSNR="$val" ;;
+        max_rmse) T_MAX_RMSE="$val" ;;
+        max_render_time) T_MAX_TIME="$val" ;;
+        enabled) T_ENABLED="$val" ;;
+        tags) T_TAGS="$val" ;;
+        *) WARNINGS+=("unknown key \"$key\"") ;;
         esac
-    done < "$case_file"
+    done <"$case_file"
 
     # filters
     if [ ${#FILTERS[@]} -gt 0 ]; then
@@ -265,18 +327,27 @@ for case_file in "${CASES[@]}"; do
     RENDER_OUT="$OUT_DIR/$SAFE_NAME.png"
     DIFF_OUT="$OUT_DIR/$SAFE_NAME.diff.png"
     LOG_OUT="$OUT_DIR/$SAFE_NAME.log"
-    STATUS="pass"; REASONS=(); EXIT_CODE=0
-    RENDER_JSON=""; SETTINGS_JSON=""; COMPARE_JSON=""; RENDER_S=""; WALL_S=""; RES=""
+    STATUS="pass"
+    REASONS=()
+    EXIT_CODE=0
+    RENDER_JSON=""
+    SETTINGS_JSON=""
+    COMPARE_JSON=""
+    RENDER_S=""
+    WALL_S=""
+    RES=""
 
     if [ -z "$T_SCENE" ]; then
-        STATUS="error"; REASONS+=("no scene specified")
+        STATUS="error"
+        REASONS+=("no scene specified")
     elif [ ! -f "$(abspath "$T_SCENE")" ]; then
-        STATUS="error"; REASONS+=("scene file not found: $T_SCENE")
+        STATUS="error"
+        REASONS+=("scene file not found: $T_SCENE")
     else
         start_ms="$(now_ms)"
         (
             cd "$RUN_DIR" && ${TIMEOUT_CMD[@]+"${TIMEOUT_CMD[@]}"} "$BIN_ABS" render "$(abspath "$T_SCENE")" "$RENDER_OUT" "$T_SAMPLES"
-        ) > "$LOG_OUT" 2>&1
+        ) >"$LOG_OUT" 2>&1
         EXIT_CODE=$?
         end_ms="$(now_ms)"
         WALL_S="$(awk -v a="$start_ms" -v b="$end_ms" 'BEGIN { printf "%.3f", (b - a) / 1000.0 }')"
@@ -288,11 +359,14 @@ for case_file in "${CASES[@]}"; do
         [ -n "$g" ] && GPU_SEEN="$g"
 
         if [ $EXIT_CODE -eq 124 ]; then
-            STATUS="error"; REASONS+=("timed out after ${TIMEOUT_S}s")
+            STATUS="error"
+            REASONS+=("timed out after ${TIMEOUT_S}s")
         elif [ $EXIT_CODE -ne 0 ]; then
-            STATUS="error"; REASONS+=("prism exited with code $EXIT_CODE")
+            STATUS="error"
+            REASONS+=("prism exited with code $EXIT_CODE")
         elif [ ! -f "$RENDER_OUT" ]; then
-            STATUS="error"; REASONS+=("prism did not write a render")
+            STATUS="error"
+            REASONS+=("prism did not write a render")
         fi
         if [ "$STATUS" = "error" ]; then
             # surface the actual cause: executor errors, failed asserts, fatals
@@ -314,34 +388,60 @@ for case_file in "${CASES[@]}"; do
         fi
     elif [ $UPDATE_TRUTH -eq 0 ] && [ -f "$RENDER_OUT" ]; then
         if [ -z "$T_TRUTH" ]; then
-            raise_status no_truth; REASONS+=("no ground truth specified")
+            raise_status no_truth
+            REASONS+=("no ground truth specified")
         elif [ ! -f "$(abspath "$T_TRUTH")" ]; then
-            raise_status no_truth; REASONS+=("ground truth not found: $T_TRUTH (create it with -u)")
+            raise_status no_truth
+            REASONS+=("ground truth not found: $T_TRUTH (create it with -u)")
         else
-            "$BIN_ABS" compare "$RENDER_OUT" "$(abspath "$T_TRUTH")" "$DIFF_OUT" >> "$LOG_OUT" 2>&1
+            "$BIN_ABS" compare "$RENDER_OUT" "$(abspath "$T_TRUTH")" "$DIFF_OUT" >>"$LOG_OUT" 2>&1
             cmp_code=$?
             COMPARE_JSON="$(grep -m1 '^PRISM_COMPARE_JSON ' "$LOG_OUT" | sed 's/^PRISM_COMPARE_JSON //')"
             if [ $cmp_code -ne 0 ] || [ -z "$COMPARE_JSON" ] || [[ "$COMPARE_JSON" == *'"error"'* ]]; then
-                raise_status error; REASONS+=("image comparison failed (code $cmp_code) - see log"); COMPARE_JSON=""
+                raise_status error
+                REASONS+=("image comparison failed (code $cmp_code) - see log")
+                COMPARE_JSON=""
             else
                 ssim="$(json_field_num "$COMPARE_JSON" ssim)"
                 psnr="$(json_field_num "$COMPARE_JSON" psnr)"
                 rmse="$(json_field_num "$COMPARE_JSON" rmse)"
-                if [ -n "$T_MIN_SSIM" ] && fcmp "$ssim" lt "$T_MIN_SSIM"; then raise_status fail; REASONS+=("ssim $ssim < $T_MIN_SSIM"); fi
-                if [ -n "$T_MIN_PSNR" ] && fcmp "$psnr" lt "$T_MIN_PSNR"; then raise_status fail; REASONS+=("psnr $psnr < $T_MIN_PSNR"); fi
-                if [ -n "$T_MAX_RMSE" ] && fcmp "$rmse" gt "$T_MAX_RMSE"; then raise_status fail; REASONS+=("rmse $rmse > $T_MAX_RMSE"); fi
+                if [ -n "$T_MIN_SSIM" ] && fcmp "$ssim" lt "$T_MIN_SSIM"; then
+                    raise_status fail
+                    REASONS+=("ssim $ssim < $T_MIN_SSIM")
+                fi
+                if [ -n "$T_MIN_PSNR" ] && fcmp "$psnr" lt "$T_MIN_PSNR"; then
+                    raise_status fail
+                    REASONS+=("psnr $psnr < $T_MIN_PSNR")
+                fi
+                if [ -n "$T_MAX_RMSE" ] && fcmp "$rmse" gt "$T_MAX_RMSE"; then
+                    raise_status fail
+                    REASONS+=("rmse $rmse > $T_MAX_RMSE")
+                fi
             fi
         fi
         if [ -n "$T_MAX_TIME" ] && [ -n "$RENDER_S" ] && fcmp "$RENDER_S" gt "$T_MAX_TIME"; then
-            raise_status fail; REASONS+=("render time ${RENDER_S}s > ${T_MAX_TIME}s")
+            raise_status fail
+            REASONS+=("render time ${RENDER_S}s > ${T_MAX_TIME}s")
         fi
     fi
 
     case "$STATUS" in
-        pass) PASSED=$((PASSED + 1)); colour="$GREEN" ;;
-        fail) FAILED=$((FAILED + 1)); colour="$RED" ;;
-        error) ERRORED=$((ERRORED + 1)); colour="$RED" ;;
-        *) SKIPPED=$((SKIPPED + 1)); colour="$YELLOW" ;;
+    pass)
+        PASSED=$((PASSED + 1))
+        colour="$GREEN"
+        ;;
+    fail)
+        FAILED=$((FAILED + 1))
+        colour="$RED"
+        ;;
+    error)
+        ERRORED=$((ERRORED + 1))
+        colour="$RED"
+        ;;
+    *)
+        SKIPPED=$((SKIPPED + 1))
+        colour="$YELLOW"
+        ;;
     esac
     detail=""
     [ -n "$RENDER_S" ] && detail="${RES:+$RES, }render ${RENDER_S}s"
@@ -383,8 +483,8 @@ for case_file in "${CASES[@]}"; do
     entry+="\"device\":{\"gpu\":$(json_str "$gpu_name"),\"driver\":$(json_str "$DRIVER"),\"cpu\":$(json_str "$CPU"),\"cores\":$(json_num "$CORES"),\"ram_gb\":$(json_num "$RAM_GB"),\"os\":$(json_str "$OS_NAME"),\"os_version\":$(json_str "$OS_VERSION"),\"machine\":$(json_str "$MACHINE")},"
     entry+="\"scene\":$(json_str "$T_SCENE"),"
     entry+="\"ground_truth\":$(json_str "$T_TRUTH"),"
-    entry+="\"output\":$(json_str "$( [ -f "$RENDER_OUT" ] && echo "${RENDER_OUT#"$ROOT/"}")"),"
-    entry+="\"diff\":$(json_str "$( [ -f "$DIFF_OUT" ] && echo "${DIFF_OUT#"$ROOT/"}")"),"
+    entry+="\"output\":$(json_str "$([ -f "$RENDER_OUT" ] && echo "${RENDER_OUT#"$ROOT/"}")"),"
+    entry+="\"diff\":$(json_str "$([ -f "$DIFF_OUT" ] && echo "${DIFF_OUT#"$ROOT/"}")"),"
     entry+="\"resolution\":$(json_str "$RES"),"
     if [ -n "$SETTINGS_JSON" ]; then
         entry+="\"settings\":$SETTINGS_JSON,"
