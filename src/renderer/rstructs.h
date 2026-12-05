@@ -158,6 +158,20 @@ typedef struct {
     alignas(4) uint32_t counter;
 } BVHNode;
 
+#define BVH_LEAF_BIT 0x80000000u
+
+typedef struct {
+    alignas(16) vec3 lmin;
+    alignas(4) uint32_t left;
+    alignas(16) vec3 lmax;
+    alignas(4) uint32_t pad0;
+    alignas(16) vec3 rmin;
+    alignas(4) uint32_t right;
+    alignas(16) vec3 rmax;
+    alignas(4) uint32_t pad1;
+} FlatBVHNode;
+_Static_assert(sizeof(FlatBVHNode) == 64, "FlatBVHNode must be 64 bytes! Otherwise what's the point!");
+
 typedef struct {
     alignas(16) vec3 emission;
     alignas(16) vec3 ambient;

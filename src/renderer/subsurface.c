@@ -172,21 +172,6 @@ typedef struct {
     float pad1;
 } SSSTrainPC;
 
-typedef struct {
-    float min[3];
-    float pad0;
-    float max[3];
-    uint32_t left;
-    uint32_t right;
-    uint32_t parent;
-    uint32_t counter;
-    uint32_t pad1;
-} SSSGPUNode;
-
-_Static_assert(sizeof(SSSGPUNode) == sizeof(BVHNode), "SSSGPUNode must match BVHNode");
-_Static_assert(offsetof(SSSGPUNode, max) == offsetof(BVHNode, max), "SSSGPUNode must match BVHNode");
-_Static_assert(offsetof(SSSGPUNode, left) == offsetof(BVHNode, left), "SSSGPUNode must match BVHNode");
-_Static_assert(offsetof(SSSGPUNode, counter) == offsetof(BVHNode, counter), "SSSGPUNode must match BVHNode");
 _Static_assert(sizeof(SSSWalkRecord) == 96, "SSSWalkRecord must match the std430 layout in gsss.comp");
 _Static_assert(sizeof(SSSValidationSample) == 48, "SSSValidationSample must match the std430 layout in gsss.comp");
 _Static_assert(sizeof(SSSTrainPC) <= TGPU_PUSH_SIZE, "push constants too large");
@@ -560,7 +545,11 @@ static void TriangleCorners(const SSSFitter* f, uint32_t t, vec3 a, vec3 b, vec3
     glm_vec3_copy((float*)f->mesh.positions[f->mesh.indices[t * 3 + 2]], c);
 }
 
-static SSSGPUNode* IsolatedBVH(const SSSFitter* f, uint32_t* count) {
+static uint32_t FlatChild(const BuildNode* nodes, const uint32_t* order, uint32_t child) {
+    return nodes[child].count ? (order[nodes[child].left] | BVH_LEAF_BIT) : child;
+}
+
+static FlatBVHNode* IsolatedBVH(const SSSFitter* f, uint32_t* count) {
     vec3* mins = EZ_MINALLOC(f->mesh.triangle_count, sizeof(vec3));
     vec3* maxs = EZ_MINALLOC(f->mesh.triangle_count, sizeof(vec3));
     for (uint32_t t = 0; t < f->mesh.triangle_count; t++) {
@@ -574,19 +563,17 @@ static SSSGPUNode* IsolatedBVH(const SSSFitter* f, uint32_t* count) {
     uint32_t* order = EZ_MINALLOC(f->mesh.triangle_count, sizeof(uint32_t));
     uint32_t n = 0;
     BuildNode* nodes = BuildBVH(f->mesh.triangle_count, mins, maxs, 1, order, &n);
-    SSSGPUNode* out = EZ_MINALLOC(n, sizeof(SSSGPUNode));
+    FlatBVHNode* out = EZ_MINALLOC(n, sizeof(FlatBVHNode));
     for (uint32_t i = 0; i < n; i++) {
-        glm_vec3_copy(nodes[i].bmin, out[i].min);
-        glm_vec3_copy(nodes[i].bmax, out[i].max);
-        if (nodes[i].count) {
-            out[i].left = order[nodes[i].left];
-            out[i].right = 0xFFFFFFFFu;
-        } else {
-            out[i].left = nodes[i].left;
-            out[i].right = nodes[i].right;
-        }
-        out[i].parent = 0;
-        out[i].counter = 0;
+        if (nodes[i].count) continue;
+        const BuildNode* l = &nodes[nodes[i].left];
+        const BuildNode* r = &nodes[nodes[i].right];
+        glm_vec3_copy((float*)l->bmin, out[i].lmin);
+        glm_vec3_copy((float*)l->bmax, out[i].lmax);
+        glm_vec3_copy((float*)r->bmin, out[i].rmin);
+        glm_vec3_copy((float*)r->bmax, out[i].rmax);
+        out[i].left = FlatChild(nodes, order, nodes[i].left);
+        out[i].right = FlatChild(nodes, order, nodes[i].right);
     }
     EZ_FREE(nodes);
     EZ_FREE(order);
@@ -933,10 +920,10 @@ static void SetupPhase(SSSFitter* f) {
     }
     cdf[f->mesh.triangle_count - 1] = 1.0f;
     uint32_t nnodes = 0;
-    SSSGPUNode* nodes = IsolatedBVH(f, &nnodes);
+    FlatBVHNode* nodes = IsolatedBVH(f, &nnodes);
     BOOL ok = UploadBuffer(f, SSS_BIND_TRIANGLES, tris, (size_t)f->mesh.triangle_count * sizeof(Triangle)) &&
               UploadBuffer(f, SSS_BIND_VERTICES, verts, (size_t)f->mesh.vertex_count * sizeof(float[4])) &&
-              UploadBuffer(f, SSS_BIND_NODES, nodes, (size_t)nnodes * sizeof(SSSGPUNode)) &&
+              UploadBuffer(f, SSS_BIND_NODES, nodes, (size_t)nnodes * sizeof(FlatBVHNode)) &&
               UploadBuffer(f, SSS_BIND_CDF, cdf, (size_t)f->mesh.triangle_count * sizeof(float)) &&
               RecreateBuffer(f, SSS_BIND_FLIPS, (size_t)f->mesh.triangle_count * sizeof(uint32_t));
     EZ_FREE(verts);

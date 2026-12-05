@@ -526,6 +526,7 @@ BOOL VINIT_BVH(VulkanBVH* bvh) {
     VUTIL_CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->indexswap));
     VUTIL_CreateStorageBuffer(sizeof(AxisAlignedBoundingBox) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->boundingboxes));
     VUTIL_CreateStorageBuffer(sizeof(BVHNode) * fullcount * 2, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->nodes));
+    VUTIL_CreateStorageBuffer(sizeof(FlatBVHNode) * fullcount * 2, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->flatnodes));
     VUTIL_CreateStorageBuffer(sizeof(uint32_t) * 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->buckets));
     VUTIL_CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->meshlinks)); // triangle to mesh links
 

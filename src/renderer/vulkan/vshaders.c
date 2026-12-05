@@ -452,6 +452,21 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 				sizeof(BVHNode) * 2
 			}
 		};
+    } else if (strcmp(name, "FlatBVHNodeSSBOIn") == 0) {
+		return (VulkanBoundVariable) {
+			STORAGE_BUFFER,
+			(SchrodingRef) {
+				TRUE,
+				&(renderer->vulkan.core.geometry.bvh.flatnodes.buffer)
+			},
+			(SchrodingSize) {
+				(SchrodingRef) {
+					TRUE,
+                    &(renderer->geometry.maxprimitives)
+				}, 0.0f,
+				sizeof(FlatBVHNode) * 2
+			}
+		};
 	} else if (strcmp(name, "BucketBaseSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
 			STORAGE_BUFFER,

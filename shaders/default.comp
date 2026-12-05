@@ -3,6 +3,7 @@
 #import SplatConstants
 
 #import BVHNodeDef;
+#import FlatBVHNodeDef;
 #import RayGeneratorDef;
 #import RayDef;
 #import TriangleDef;
@@ -27,6 +28,7 @@ layout(binding = 11) readonly #import TransformsSSBODef;
 layout(binding = 12) readonly #import TextureSSBODef;
 layout(binding = 13) readonly #import UVSSBODef;
 layout(binding = 14) readonly #import TriangleMeshSSBODef;
+layout(binding = 15) readonly #import FlatBVHNodeSSBODef;
 
 #import CreateSimpleRay
 #import LightGlyphSuite
@@ -119,6 +121,9 @@ Hit splattrace(Ray ray, inout uint hit_id) {
     hit.distance = FLTMAX;
     hit.material = 0; hit.normal = vec3(0); hit.geonormal = vec3(0); hit.position = vec3(0);
     if (ubo.splats == 0) { hit.distance = -1.0; return hit; }
+    vec3 d = ray.direction;
+    vec3 inv = 1.0 / mix(d, mix(vec3(1e-20), vec3(-1e-20), lessThan(d, vec3(0.0))), lessThan(abs(d), vec3(1e-20)));
+    float tn;
     uint stack[MAX_RECURSIVE_DEPTH];
     int stack_ptr = 0;
     stack[stack_ptr++] = ubo.triangles * 2;
@@ -127,7 +132,7 @@ Hit splattrace(Ray ray, inout uint hit_id) {
         uint node_index = stack[--stack_ptr];
         BVHNode node = nodeIn[node_index];
         if (stack_ptr >= MAX_RECURSIVE_DEPTH - 1) { stack_failure = true; break; }
-        if (!aabb_intersect(ray, node_index)) continue;
+        if (!aabb_near(ray, inv, node.minBB, node.maxBB, FLTMAX, tn)) continue;
         if (node.right == 0xFFFFFFFF) {
             if (splat_intersect(ray, node.left, hit)) hit_id = node.left;
         } else {

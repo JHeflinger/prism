@@ -1,9 +1,11 @@
 #import Boilerplate
 
 #import BVHNodeDef;
+#import FlatBVHNodeDef;
 
 layout(binding = 0) coherent #import BVHNodeSSBODef;
 layout(binding = 1) readonly #import UniformBufferObjectDef uubo;
+layout(binding = 2) writeonly #import FlatBVHNodeSSBODef;
 layout(push_constant) #import PushConstantDef pc;
 
 void main() {
@@ -23,9 +25,23 @@ void main() {
         memoryBarrierBuffer();
         uint left = nodeIn[parent].left;
         uint right = nodeIn[parent].right;
-        nodeIn[parent].minBB = min(nodeIn[left].minBB, nodeIn[right].minBB);
-        nodeIn[parent].maxBB = max(nodeIn[left].maxBB, nodeIn[right].maxBB);
+        vec3 lmin = nodeIn[left].minBB;
+        vec3 lmax = nodeIn[left].maxBB;
+        vec3 rmin = nodeIn[right].minBB;
+        vec3 rmax = nodeIn[right].maxBB;
+        nodeIn[parent].minBB = min(lmin, rmin);
+        nodeIn[parent].maxBB = max(lmax, rmax);
         nodeIn[parent].counter = 3;
+        FlatBVHNode packed;
+        packed.lmin = lmin;
+        packed.lmax = lmax;
+        packed.rmin = rmin;
+        packed.rmax = rmax;
+        packed.left = nodeIn[left].right == 0xFFFFFFFF ? (nodeIn[left].left | BVH_LEAF_BIT) : left;
+        packed.right = nodeIn[right].right == 0xFFFFFFFF ? (nodeIn[right].left | BVH_LEAF_BIT) : right;
+        packed.pad0 = 0;
+        packed.pad1 = 0;
+        flatIn[parent] = packed;
         nodeIndex = parent;
     }
 }

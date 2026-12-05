@@ -4,7 +4,7 @@ export Boilerplate {
 }
 
 export Definitions {
-    #define MAX_RECURSIVE_DEPTH 500
+    #define MAX_RECURSIVE_DEPTH 64
     #define NO_SELECT 0
     #define TRIANGLE_SELECT 1
     #define VERTEX_SELECT 2
@@ -250,6 +250,26 @@ export BVHNodeDef {
 export BVHNodeSSBODef {
     buffer BVHNodeSSBOIn {
         BVHNode nodeIn[ ];
+    }
+}
+
+export FlatBVHNodeDef {
+    #define BVH_LEAF_BIT 0x80000000u
+    struct FlatBVHNode {
+        vec3 lmin;
+        uint left;
+        vec3 lmax;
+        uint pad0;
+        vec3 rmin;
+        uint right;
+        vec3 rmax;
+        uint pad1;
+    }
+}
+
+export FlatBVHNodeSSBODef {
+    buffer FlatBVHNodeSSBOIn {
+        FlatBVHNode flatIn[ ];
     }
 }
 
@@ -984,16 +1004,6 @@ export TriangleIntersectSuite {
         }
     }
 
-    bool aabb_intersect(Ray ray, uint node_ind) {
-    	vec3 dfrac = 1.0 / ray.direction;
-        vec3 mindif = (nodeIn[node_ind].minBB - ray.position)*dfrac;
-        vec3 maxdif = (nodeIn[node_ind].maxBB - ray.position)*dfrac;
-    	float tmin = max(max(min(mindif.x, maxdif.x), min(mindif.y, maxdif.y)), min(mindif.z, maxdif.z));
-    	float tmax = min(min(max(mindif.x, maxdif.x), max(mindif.y, maxdif.y)), max(mindif.z, maxdif.z));
-        return tmax >= 0 && tmin <= tmax;
-    }
-
-    // slab test against the current search interval [0, tfar]; tnear is the entry distance
     bool aabb_near(Ray ray, vec3 inv, vec3 minBB, vec3 maxBB, float tfar, out float tnear) {
         vec3 t0 = (minBB - ray.position) * inv;
         vec3 t1 = (maxBB - ray.position) * inv;
@@ -1022,45 +1032,40 @@ export TriangleIntersectSuite {
         vec3 inv = 1.0 / mix(d, mix(vec3(1e-20), vec3(-1e-20), lessThan(d, vec3(0.0))), lessThan(abs(d), vec3(1e-20)));
         float best = tmax;
         uint best_id = uint(-1);
-        float tn, tl, tr;
-        uint stack[MAX_RECURSIVE_DEPTH];
-        float near_stack[MAX_RECURSIVE_DEPTH]; // entry distances, so stale entries are culled without reloading their box
-        int stack_ptr = 0;
-        BVHNode root = nodeIn[0];
-        if (!aabb_near(ray, inv, root.minBB, root.maxBB, best, tn)) return hit;
-        if (root.right == 0xFFFFFFFF) {
-            trace_leaf(ray, root.left, best, hit, best_id);
+        if (ubo.triangles == 1) {
+            trace_leaf(ray, 0u, best, hit, best_id);
         } else {
+            float tl, tr;
+            uint stack[MAX_RECURSIVE_DEPTH];
+            float near_stack[MAX_RECURSIVE_DEPTH];
+            int stack_ptr = 0;
             stack[stack_ptr] = 0u;
-            near_stack[stack_ptr++] = tn;
-        }
-        while (stack_ptr > 0) {
-            --stack_ptr;
-            if (near_stack[stack_ptr] > best) continue; // a closer hit was found after it was pushed
-            bvh_counter++;
-            BVHNode node = nodeIn[stack[stack_ptr]];
-            BVHNode left = nodeIn[node.left];
-            BVHNode right = nodeIn[node.right];
-            bool ll = left.right == 0xFFFFFFFF;
-            bool rl = right.right == 0xFFFFFFFF;
-            if (ll) trace_leaf(ray, left.left, best, hit, best_id);
-            if (rl) trace_leaf(ray, right.left, best, hit, best_id);
-            if (stack_ptr >= MAX_RECURSIVE_DEPTH - 2) { stack_failure = true; break; }
-            bool hl = !ll && aabb_near(ray, inv, left.minBB, left.maxBB, best, tl);
-            bool hr = !rl && aabb_near(ray, inv, right.minBB, right.maxBB, best, tr);
-            if (hl && hr) {
-                // push the farther child first so the nearer one is popped next
-                if (tl <= tr) {
-                    stack[stack_ptr] = node.right; near_stack[stack_ptr++] = tr;
+            near_stack[stack_ptr++] = 0.0;
+            while (stack_ptr > 0) {
+                --stack_ptr;
+                if (near_stack[stack_ptr] > best) continue;
+                bvh_counter++;
+                FlatBVHNode node = flatIn[stack[stack_ptr]];
+                bool ll = (node.left & BVH_LEAF_BIT) != 0u;
+                bool rl = (node.right & BVH_LEAF_BIT) != 0u;
+                if (ll) trace_leaf(ray, node.left & ~BVH_LEAF_BIT, best, hit, best_id);
+                if (rl) trace_leaf(ray, node.right & ~BVH_LEAF_BIT, best, hit, best_id);
+                if (stack_ptr >= MAX_RECURSIVE_DEPTH - 2) { stack_failure = true; break; }
+                bool hl = !ll && aabb_near(ray, inv, node.lmin, node.lmax, best, tl);
+                bool hr = !rl && aabb_near(ray, inv, node.rmin, node.rmax, best, tr);
+                if (hl && hr) {
+                    if (tl <= tr) {
+                        stack[stack_ptr] = node.right; near_stack[stack_ptr++] = tr;
+                        stack[stack_ptr] = node.left; near_stack[stack_ptr++] = tl;
+                    } else {
+                        stack[stack_ptr] = node.left; near_stack[stack_ptr++] = tl;
+                        stack[stack_ptr] = node.right; near_stack[stack_ptr++] = tr;
+                    }
+                } else if (hl) {
                     stack[stack_ptr] = node.left; near_stack[stack_ptr++] = tl;
-                } else {
-                    stack[stack_ptr] = node.left; near_stack[stack_ptr++] = tl;
+                } else if (hr) {
                     stack[stack_ptr] = node.right; near_stack[stack_ptr++] = tr;
                 }
-            } else if (hl) {
-                stack[stack_ptr] = node.left; near_stack[stack_ptr++] = tl;
-            } else if (hr) {
-                stack[stack_ptr] = node.right; near_stack[stack_ptr++] = tr;
             }
         }
         if (best_id != uint(-1)) {
@@ -1072,6 +1077,34 @@ export TriangleIntersectSuite {
 
     Hit trace(Ray ray, inout uint hit_id) {
         return trace_max(ray, FLTMAX, hit_id);
+    }
+
+    bool occluded(Ray ray, float tmax) {
+        if (ubo.triangles == 0) return false;
+        Hit trihit;
+        if (ubo.triangles == 1) return triangle_intersect(ray, 0u, trihit) && trihit.distance < tmax;
+        vec3 d = ray.direction;
+        vec3 inv = 1.0 / mix(d, mix(vec3(1e-20), vec3(-1e-20), lessThan(d, vec3(0.0))), lessThan(abs(d), vec3(1e-20)));
+        float tn;
+        uint stack[MAX_RECURSIVE_DEPTH];
+        int stack_ptr = 0;
+        stack[stack_ptr++] = 0u;
+        while (stack_ptr > 0) {
+            bvh_counter++;
+            FlatBVHNode node = flatIn[stack[--stack_ptr]];
+            if (stack_ptr >= MAX_RECURSIVE_DEPTH - 2) { stack_failure = true; return false; }
+            if ((node.left & BVH_LEAF_BIT) != 0u) {
+                if (triangle_intersect(ray, node.left & ~BVH_LEAF_BIT, trihit) && trihit.distance < tmax) return true;
+            } else if (aabb_near(ray, inv, node.lmin, node.lmax, tmax, tn)) {
+                stack[stack_ptr++] = node.left;
+            }
+            if ((node.right & BVH_LEAF_BIT) != 0u) {
+                if (triangle_intersect(ray, node.right & ~BVH_LEAF_BIT, trihit) && trihit.distance < tmax) return true;
+            } else if (aabb_near(ray, inv, node.rmin, node.rmax, tmax, tn)) {
+                stack[stack_ptr++] = node.right;
+            }
+        }
+        return false;
     }
 }
 
