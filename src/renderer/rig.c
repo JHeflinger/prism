@@ -1465,7 +1465,6 @@ void RigMirrorWeights(MirrorDirection direction) {
     float extent = glm_vec3_distance(mn, mx);
     float cell = extent > 0.0f ? extent * 1e-3f : 1e-3f;
     float tolerance = cell * 0.5f;
-    // each cell maps to the head of a chain through next - built backwards so chains run in vertex order
     HASHMAP_Cells cells = { 0 };
     uint32_t* next = EZ_ALLOC(n, sizeof(uint32_t));
     float sign = direction == MIRROR_POSITIVE_TO_NEGATIVE ? 1.0f : -1.0f;

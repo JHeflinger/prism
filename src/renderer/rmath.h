@@ -67,8 +67,7 @@ void Cholesky3(const double c[3][3], mat3 L);
 
 Vector2 V2(const vec2 v);
 
-// lives in its own translation unit on purpose - callers can't inline it and assume 16 byte alignment on arraylist backed matrices
-void BlobCopy(void* dst, const void* src, size_t size);
+void BlobCopy(void* dst, const void* src, size_t size); // use this so it can't be inlined and fuck up 16 byte alignment!
 
 void M4Copy(void* dst, const void* src);
 

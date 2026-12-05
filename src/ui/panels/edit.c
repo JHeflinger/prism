@@ -405,7 +405,6 @@ static size_t DropdownSelectBoneParent(void* data, size_t index, BOOL cancel) {
     return p < anim->skeleton.bonecount ? p + 1 : 0;
 }
 
-// shared body for the ik target/pole dropdowns - index 0 is "none", the rest are bones
 static size_t DropdownSelectIKBone(void* data, size_t index, BOOL cancel, BOOL pole) {
     MeshAnimation* anim = RigActive();
     size_t c = (size_t)data;
@@ -1068,7 +1067,6 @@ void FixDeleteEditTarget(EditType type, size_t index) {
     }
 }
 
-// selects an edit target and clears any single element overlay selection left over from the previous one
 static void SelectEditTarget(EditType type, size_t index) {
     DeselectEditTarget();
     g_item_selected = TRUE;

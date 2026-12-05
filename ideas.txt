@@ -5,4 +5,5 @@ OPTIMIZATION MONTH!
 4. CWBVH and PLOC/H-PLOC
 5. ray sorting
 6. adaptive sampling
-7. TLAS/instancing
+7. Upscaling techniques
+8. TLAS/instancing

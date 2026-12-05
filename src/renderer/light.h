@@ -3,8 +3,6 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-// scene lights and the emissive triangle list that lets emissive surfaces act as lights
-
 LightID SubmitNamedLight(SceneLight light, const char* name);
 
 char* LightName(LightID lid);

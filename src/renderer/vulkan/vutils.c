@@ -629,3 +629,11 @@ VkSampler VUTIL_CreateSampler3D() {
     EZ_ASSERT(result == VK_SUCCESS, "Failed to create sampler");
     return sampler;
 }
+
+void VUTIL_CreateStorageBuffer(size_t bytes, VkBufferUsageFlags usage, VulkanDataBuffer* buffer) {
+    VUTIL_CreateBuffer(
+        bytes > 0 ? bytes : 1,
+        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | usage,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        buffer);
+}

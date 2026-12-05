@@ -321,8 +321,6 @@ static int CompareWeldKeys(const void* a, const void* b) {
     return x->index < y->index ? -1 : (x->index > y->index);
 }
 
-// topology only cares about connectivity: vertices split at uv/normal seams are welded back together, triangles that
-// collapse onto a repeated vertex are dropped and vertices nothing uses go away. returns how many of each changed
 static void PrepareManifoldInput(ARRLIST_vec4* vertices, ARRLIST_Triangle* triangles, size_t* welded, size_t* degenerate, size_t* unused) {
     size_t n = vertices->size;
     WeldKey* keys = EZ_MINALLOC(n > 0 ? n : 1, sizeof(WeldKey));
@@ -481,9 +479,7 @@ ManifoldMesh GenerateManifoldMesh(const ARRLIST_vec4 vertices, const ARRLIST_vec
         glm_vec3_normalize(mesh.vertices.data[i].normal);
     }
 
-    // step 4: calculate edges and twins. a directed edge used by two faces (duplicate or degenerate faces, flipped
-    // winding, more than two faces on an edge) keeps only its first halfedge in the map, and only halfedges that own
-    // their map entry are paired - the rest stay borders, which IsManifoldValid then rejects
+    // step 4: calculate edges and twins
     HASHMAP_EdgeIndex map = { 0 };
     size_t duplicates = 0;
     for (size_t i = 0; i < triangles.size*3; i++) {

@@ -266,7 +266,7 @@ typedef struct {
     alignas(4) uint32_t mode;
     alignas(4) float projsize;
     alignas(4) float rotation;
-    alignas(4) float size; // radius for point and spot lights, angular diameter in degrees for directional lights
+    alignas(4) float size;
 } SceneLight;
 DECLARE_ARRLIST(SceneLight);
 

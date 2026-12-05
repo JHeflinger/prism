@@ -179,7 +179,7 @@ static void StartTestSuite() {
     g_qstage = 0;
     g_testing = TRUE;
     ClearScene(FALSE);
-    SubmitNamedLight((SceneLight){{0,1,1},{5,5,5},{0,0,0},0,0,0,0,0,0}, "Rabbit Point Light");
+    SubmitNamedLight((SceneLight){{0,1,1},{5,5,5},{0,0,0},0,0,0,0,0,0,0}, "Rabbit Point Light");
     LoadOBJ("assets/models/OBJ/naked/bunny.obj");
     ChangeToWax();
     SetVoidCamera();
@@ -490,7 +490,7 @@ static void TestSuite() {
                     g_estage++;
                     ClearScene(FALSE);
                     ChangeToWax();
-                    SubmitNamedLight((SceneLight){{0,1.9,0},{5,5,5},{0,-1,0},1,170.0f,0,0,0,0}, "Box Spot Light");
+                    SubmitNamedLight((SceneLight){{0,1.9,0},{5,5,5},{0,-1,0},1,170.0f,0,0,0,0,0}, "Box Spot Light");
                     LoadOBJ("assets/models/OBJ/naked/bunny.obj");
                     LoadOBJ("assets/models/OBJ/dressed/CornellBox-Original.obj");
                     MeshDescriptor* md = MeshReference(0);

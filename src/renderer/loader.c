@@ -60,7 +60,6 @@
     (map).capacity = (map).entries ? _cap : 0; \
     if ((map).capacity == 0) { (map).size = 0; (map).tombstones = 0; } }
 
-// files written before lights had a size carry whatever padding was in that slot - only keep sane values
 static void SanitizeLightSize(SceneLight* light) {
     if (!(light->size >= 0.0f && light->size < 1e9f)) light->size = 0.0f;
 }
@@ -396,7 +395,6 @@ static BOOL ParseTriplet(const char* str, int64_t* a, int64_t* b, int64_t* c, si
     return success;
 }
 
-// parses exactly count float arguments after the header into out
 static BOOL ParseFloatArgs(char lineargs[MAX_OBJ_NUM_ARGS][MAX_OBJ_ARG_SIZE], size_t numargs, size_t count, const char* label, float* out) {
     if (numargs != count + 1) {
         logerror("Cannot parse a %s without exactly %d argument%s - detected %d instead", label, (int)count, count == 1 ? "" : "s", (int)numargs - 1);

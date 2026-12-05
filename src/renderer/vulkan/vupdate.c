@@ -46,6 +46,12 @@ static uint32_t DenoisePasses() {
     return 2u + (uint32_t)iterations;
 }
 
+static void UploadSceneList(const void* data, size_t stride, size_t size, size_t maxsize, VkBuffer buffer, uint32_t pending) {
+    if (stride * maxsize == 0) return;
+    if (!VUTIL_AsyncCopyHostToBuffer((void*)data, stride * size, stride * maxsize, buffer)) return;
+    PENDING(pending);
+}
+
 void VUPDT_ExternalBuffer(ShaderBuffer* ebuffer) {
     vkDeviceWaitIdle(g_vupdt_renderer_ref->vulkan.core.general.interface);
     if (ebuffer->vbuffersize != ebuffer->size) {
@@ -118,13 +124,6 @@ void VUPDT_Simulation(VulkanFluidSimulation* vfs) {
         g_vupdt_renderer_ref->geometry.fluid.height + 2,
         g_vupdt_renderer_ref->geometry.fluid.length + 2,
         VK_FORMAT_R32_SFLOAT);
-}
-
-// uploads a scene arraylist into its device buffer and marks the buffer for acquisition on the next frame
-static void UploadSceneList(const void* data, size_t stride, size_t size, size_t maxsize, VkBuffer buffer, uint32_t pending) {
-    if (stride * maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer((void*)data, stride * size, stride * maxsize, buffer)) return;
-    PENDING(pending);
 }
 
 void VUPDT_Transforms(VulkanDataBuffer* transforms) {
@@ -292,10 +291,6 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         if (i >= nativeshaders) invocations = g_vupdt_renderer_ref->externals.data[i - nativeshaders].invocations;
 
         if ((1u << i) & VERTEX_SHADER_FLAG) {
-            // vertex.comp also applies mesh descriptors to gaussian splats, but only when the acceleration structure
-            // is being rebuilt (splats or descriptors changed) since the transformed splats are otherwise unchanged
-            // the triangle pass transforms normals (they have their own index space) and refreshes the triangle to mesh
-            // links - those can only change when the bvh is rebuilt, so without normals it only runs then
             uint32_t nverts = (uint32_t)g_vupdt_renderer_ref->geometry.vertices.size;
             BOOL triangle_pass = g_vupdt_renderer_ref->geometry.normals.size > 0 || queue_update_splats_bvh;
             uint32_t ntris = triangle_pass ? (uint32_t)g_vupdt_renderer_ref->geometry.triangles.size : 0;

@@ -3,8 +3,6 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-// raw geometry buffers: vertices, normals, uvs and triangles
-
 float* VertexReference(VertexID vertex);
 
 void SubmitVertex(vec3 vertex);

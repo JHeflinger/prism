@@ -3,8 +3,6 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-// scene cameras: the camera list, the active camera and framing helpers
-
 SceneCamera* RendererCamera();
 
 SceneCamera* GetCamera(size_t cid);

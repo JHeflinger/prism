@@ -92,7 +92,6 @@ void FitCamera() {
     RendererCamera()->core = camera;
 }
 
-// puts the active camera back at the default framing, keeping its projection mode
 void ResetCamera() {
     SimpleCamera* core = &(RendererCamera()->core);
     BOOL ortho = core->ortho;

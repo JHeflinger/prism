@@ -1,0 +1,11 @@
+name = glasshouse
+description = Glass castle with textured normals
+scene = tests/tests/prism/scenes/glasshouse.prism
+truth = tests/tests/prism/truth/glasshouse.png
+samples = 512
+min_ssim = 0.90
+min_psnr =
+max_rmse =
+max_render_time =
+tags =
+enabled = true

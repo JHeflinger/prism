@@ -90,4 +90,6 @@ void VUTIL_DestroyImage(VulkanImage image);
 
 VkSampler VUTIL_CreateSampler3D();
 
+void VUTIL_CreateStorageBuffer(size_t bytes, VkBufferUsageFlags usage, VulkanDataBuffer* buffer);
+
 #endif
