@@ -15,7 +15,8 @@ reorder individual branches
 make use of transient memory
 split barriers...
 
-2. make it so you can easily register a known vulkan bound variable
+2. make it so you can easily register a known vulkan bound variable (general resource allocator time?)
+2.5 get rid of external buffers
 3. compile rendergraph
 4. verify rendergraph!
 5. record rendergraph
