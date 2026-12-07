@@ -52,32 +52,7 @@ BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
         "expanded/overlay.comp",
         "shaders/overlay.comp.spv"));
-    for (size_t i = 0; i < RawRendererRef()->externals.size; i++) {
-        ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-            RawRendererRef()->externals.data[i].location,
-            RawRendererRef()->externals.data[i].binary
-        ));
-    }
 	return TRUE;
-}
-
-BOOL VINIT_ExtendedBuffers(ARRLIST_ShaderBuffer* ebuffers) {
-    for (size_t i = 0; i < ebuffers->size; i++) {
-        size_t arrsize = ebuffers->data[i].size;
-        ebuffers->data[i].vbuffersize = arrsize;
-        VUTIL_CreateBuffer(
-            arrsize > 0 ? arrsize : 1,
-            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-            &(ebuffers->data[i].vbuffer));
-        if (arrsize > 0) {
-            VUTIL_CopyHostToBuffer(
-                ebuffers->data[i].data,
-                arrsize, arrsize,
-                ebuffers->data[i].vbuffer.buffer);
-        }
-    }
-    return TRUE;
 }
 
 BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array) {
@@ -836,7 +811,6 @@ BOOL VINIT_Core(VulkanCore* core) {
 	if (!VINIT_General(&(core->general))) return FALSE;
     if (!VINIT_Transfer(&(core->transfer))) return FALSE;
 	if (!VINIT_Scheduler(&(core->scheduler))) return FALSE;
-    if (!VINIT_ExtendedBuffers(&RawRendererRef()->ebuffers)) return FALSE;
 	if (!VINIT_Geometry(&(core->geometry))) return FALSE;
 	if (!VINIT_Bridge(core->bridge)) return FALSE;
 	if (!VINIT_RenderContext(&(core->context))) return FALSE;

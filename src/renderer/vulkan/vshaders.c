@@ -587,24 +587,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 				sizeof(OverlaySSBO)
 			}, usage
 		};
-	} else {
-        for (size_t i = 0; i < RawRendererRef()->ebuffers.size; i++)
-            if (strcmp(name, RawRendererRef()->ebuffers.data[i].bindname) == 0)
-                return (VulkanBoundVariable) {
-                    STORAGE_BUFFER,
-                    (SchrodingRef) {
-                        TRUE,
-                        &(RawRendererRef()->ebuffers.data[i].vbuffer.buffer)
-                    },
-                    (SchrodingSize) {
-                        (SchrodingRef) {
-                            TRUE,
-                            &(RawRendererRef()->ebuffers.data[i].size)
-                        }, 0.0f,
-                        sizeof(char)
-                    }, usage
-                };
-    }
+	}
 	logwarn("Unable to automatically identify source references of shader variable \"%s\"", name);
 	return (VulkanBoundVariable){ 0 };
 }

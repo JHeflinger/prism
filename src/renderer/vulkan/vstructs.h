@@ -333,23 +333,6 @@ typedef struct {
     VulkanMetadata metadata;
 } VulkanObject;
 
-typedef struct {
-    StaticString location;
-    StaticString binary;
-    size_t invocations;
-} ShaderLocation;
-DECLARE_ARRLIST(ShaderLocation);
-
-typedef struct {
-    void* data;
-    size_t size;
-    VulkanDataBuffer vbuffer;
-    size_t vbuffersize;
-    const char* bindname;
-    BOOL update;
-} ShaderBuffer;
-DECLARE_ARRLIST(ShaderBuffer);
-
 DECLARE_HASHMAP(const char*, size_t, ShaderMap);
 
 typedef struct {
@@ -358,8 +341,6 @@ typedef struct {
 } ShaderRegistry;
 
 typedef struct {
-    ARRLIST_ShaderLocation externals;
-    ARRLIST_ShaderBuffer ebuffers;
     RendererStats stats;
     VulkanObject vulkan;
     CPUSwap swapchain;

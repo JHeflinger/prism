@@ -3,8 +3,6 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-void VUPDT_ExternalBuffer(ShaderBuffer* ebuffer);
-
 void VUPDT_Subsurface(VulkanDataBuffer* gsss);
 
 void VUPDT_Textures(VulkanDataBuffer* textures);

@@ -174,13 +174,6 @@ void DestroyRenderer() {
     // unload cpu swap textures
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++)
 	    UnloadRenderTexture(g_renderer.swapchain.target[i]);
-
-    // clean externals
-    ARRLIST_ShaderLocation_clear(&(g_renderer.externals));
-    for (size_t i = 0; i < g_renderer.ebuffers.size; i++)
-        if (g_renderer.ebuffers.data[i].size != 0)
-            EZ_FREE(g_renderer.ebuffers.data[i].data);
-    ARRLIST_ShaderBuffer_clear(&(g_renderer.ebuffers));
 }
 
 void Render() {
@@ -194,14 +187,6 @@ void Render() {
     // update calculated sizes
     g_renderer.geometry.maxprimitives = g_renderer.geometry.triangles.size + g_renderer.geometry.splats.size;
     g_renderer.geometry.mostprimitives = g_renderer.geometry.triangles.size > g_renderer.geometry.splats.size ? g_renderer.geometry.triangles.size : g_renderer.geometry.splats.size;
-
-    // update external buffers
-    for (size_t i = 0; i < g_renderer.ebuffers.size; i++) {
-        if (g_renderer.ebuffers.data[i].update) {
-            g_renderer.ebuffers.data[i].update = FALSE;
-            VUPDT_ExternalBuffer(&(g_renderer.ebuffers.data[i]));
-        }
-    }
 
     // animations
     g_renderer.geometry.changes.update_poses |= PlayAnimations(&(g_renderer.geometry));
@@ -689,25 +674,6 @@ const char* GPUHeapType(size_t i) {
     if (g_renderer.stats.cache.heap_props.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_MULTI_INSTANCE_BIT)
         return "MULTI";
     return "SHARE";
-}
-
-void SubmitExternalShader(const char* location, const char* binary, size_t invocations) {
-    EZ_ASSERT(!g_renderer_init, "Cannot submit external shaders after renderer has been initialized");
-    ARRLIST_ShaderLocation_add(&(g_renderer.externals), (ShaderLocation){ location, binary, invocations });
-}
-
-ShaderBuffer* CreateExternalBuffer(const char* bindname, size_t size) {
-    EZ_ASSERT(!g_renderer_init, "Cannot create external buffers after renderer has been initialized");
-    ShaderBuffer sb = { 0 };
-    sb.bindname = bindname;
-    sb.size = size;
-    if (size != 0) sb.data = EZ_ALLOC(size, sizeof(char));
-    ARRLIST_ShaderBuffer_add(&(g_renderer.ebuffers), sb);
-    return &(g_renderer.ebuffers.data[g_renderer.ebuffers.size - 1]);
-}
-
-void UpdateShaderBuffer(ShaderBuffer* buffer) {
-    buffer->update = TRUE;
 }
 
 void ClearScene(BOOL hard) {

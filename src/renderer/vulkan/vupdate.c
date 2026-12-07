@@ -50,25 +50,6 @@ static void UploadSceneList(const void* data, size_t stride, size_t size, size_t
     PENDING(pending);
 }
 
-void VUPDT_ExternalBuffer(ShaderBuffer* ebuffer) {
-    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
-    if (ebuffer->vbuffersize != ebuffer->size) {
-        VUTIL_DestroyBuffer(ebuffer->vbuffer);
-        VUTIL_CreateBuffer(
-            ebuffer->size > 0 ? ebuffer->size : 1,
-            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-            &(ebuffer->vbuffer));
-        ebuffer->vbuffersize = ebuffer->size;
-    }
-    if (ebuffer->size > 0) { 
-        VUTIL_CopyHostToBuffer(
-            ebuffer->data,
-            ebuffer->size, ebuffer->size,
-            ebuffer->vbuffer.buffer);
-    }
-}
-
 void VUPDT_Subsurface(VulkanDataBuffer* gsss) {
     static uint32_t empty[4] = { 0, 0, 0, 0 };
     const size_t gssssize = RawRendererRef()->geometry.gsss.size;
@@ -250,11 +231,10 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         pflags |= (PATHTRACE_SHADER_FLAG | TONEMAP_SHADER_FLAG);
         pflags &= ~OVERLAY_SHADER_FLAG;
     }
-    size_t nativeshaders = RawRendererRef()->vulkan.core.shaders.size - RawRendererRef()->externals.size;
     for (size_t i = 0; i < RawRendererRef()->vulkan.core.shaders.size; i++) {
-        if (i < nativeshaders && !(pflags & (1u << i))) continue;
+        if (!(pflags & (1u << i))) continue;
 
-        if (i < nativeshaders && ((1u << i) & DENOISE_SHADER_FLAG)) {
+        if (((1u << i) & DENOISE_SHADER_FLAG)) {
             if (!DenoiseActive()) continue;
             uint32_t passes = DenoisePasses();
             uint32_t pixels = (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y;
@@ -286,7 +266,6 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
 
         uint32_t invocations = (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y;
         uint32_t bvh_elements_size = !queue_update_splats_bvh ? RawRendererRef()->geometry.splats.size : RawRendererRef()->geometry.triangles.size;
-        if (i >= nativeshaders) invocations = RawRendererRef()->externals.data[i - nativeshaders].invocations;
 
         if ((1u << i) & VERTEX_SHADER_FLAG) {
             uint32_t nverts = (uint32_t)RawRendererRef()->geometry.vertices.size;
