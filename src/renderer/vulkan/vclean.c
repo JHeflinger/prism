@@ -2,6 +2,10 @@
 #include "renderer/vulkan/vutils.h"
 #include "renderer/renderer.h"
 
+void VCLEAN_Resources() {
+
+}
+
 void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
     for (size_t i = 0; i < shaders->size; i++) {
         for (size_t j = 0; j < CPUSWAP_LENGTH; j++) {
@@ -205,4 +209,5 @@ void VCLEAN_Vulkan(VulkanObject* vulkan) {
     vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
     VCLEAN_Metadata(&(vulkan->metadata));
     VCLEAN_Core(&(vulkan->core));
+    VCLEAN_Resources();
 }

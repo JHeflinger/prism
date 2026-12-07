@@ -1,10 +1,16 @@
 #include "vinit.h"
+#include "renderer/vulkan/vresource.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/vulkan/vupdate.h"
 #include "renderer/vulkan/vshaders.h"
 #include "renderer/renderer.h"
 #include <GLFW/glfw3.h>
 #include <util/logger.h>
+
+BOOL VINIT_Resources() {
+    RegisterUniformBuffer("UniformBufferObject", sizeof(UniformBufferObject));
+    return TRUE;
+}
 
 BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
@@ -820,5 +826,6 @@ BOOL VINIT_Core(VulkanCore* core) {
 BOOL VINIT_Vulkan(VulkanObject* vulkan) {
 	if (!VINIT_Metadata(&(vulkan->metadata))) return FALSE;
 	if (!VINIT_Core(&(vulkan->core))) return FALSE;
+    if (!VINIT_Resources()) return FALSE;
     return TRUE;
 }

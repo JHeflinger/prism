@@ -3,6 +3,8 @@
 
 #include "renderer/vulkan/vstructs.h"
 
+void VCLEAN_Resources();
+
 void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
 void VCLEAN_Transforms(VulkanDataBuffer* transforms);

@@ -3,6 +3,8 @@
 
 #include "renderer/vulkan/vstructs.h"
 
+BOOL VINIT_Resources();
+
 BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
 BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array);

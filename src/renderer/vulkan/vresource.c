@@ -63,6 +63,7 @@ VulkanResourceMapping* FindResouceMappings(const char* name) {
 
 VulkanResourceMapping* ResourceMappings(VulkanResourceHandle handle) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == UNIFORM_BUFFER, "Only uniform buffers have mappings available, \"%u\" is not a uniform buffer!", handle);
     return ARRLIST_AbstractedResource_get(&g_resources, handle).mapped;
 }
 
