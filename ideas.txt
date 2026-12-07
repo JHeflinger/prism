@@ -1,9 +1,24 @@
 OPTIMIZATION MONTH!
 [X] 1. Quick & dirty optimizations (any-hit shadowing, 64-byte node layout, leaf triangle data)
-[ ] 2. Render graph architecture (does this replace tgpu?)
+[ ] 2. Render graph architecture
 [ ] 3. Wavefront splitting
-[ ] 4. CWBVH and PLOC/H-PLOC
-[ ] 5. ray sorting
-[ ] 6. adaptive sampling
-[ ] 7. Upscaling techniques
-[ ] 8. TLAS/instancing
+[ ] 4. Advanced rendergraph (transient memory, static graph, and split barriers)
+[ ] 5. CWBVH and PLOC/H-PLOC
+[ ] 6. ray sorting
+[ ] 7. adaptive sampling
+[ ] 8. Upscaling techniques
+[ ] 9. TLAS/instancinig (here is where we should probably split all bvh constructions apart so the rendergraph can do them in paralleel)
+
+access grouping where write/read types are grouped together, that way we don't need a barrier between two different reads if we use the same layout for both
+batching where we actually find what can be done at the same time
+reorder individual branches
+make use of transient memory
+split barriers...
+
+2. make it so you can easily register a known vulkan bound variable
+3. compile rendergraph
+4. verify rendergraph!
+5. record rendergraph
+6. all the other rendergraph functions
+7. use rendergraph
+8. dont forget to remove old shaderrs impl

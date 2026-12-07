@@ -169,6 +169,9 @@ void DestroyRenderer() {
     CleanGeometryOperations();
     CleanDeformation();
 
+    // destroy shaders
+    UnregisterShaders();
+
     // destroy vulkan resources
     VCLEAN_Vulkan(&(g_renderer.vulkan));
 

@@ -274,6 +274,12 @@ typedef enum {
     IMAGE_SAMPLER = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 } VulkanVariableType;
 
+typedef enum {
+    READ_WRITE = 0,
+    READ_ONLY,
+    WRITE_ONLY
+} VariableUsageType;
+
 typedef struct {
 	BOOL reference;
 	void* value;
@@ -289,6 +295,7 @@ typedef struct {
 	VulkanVariableType type;
 	SchrodingRef data;
 	SchrodingSize size;
+    VariableUsageType usage;
 } VulkanBoundVariable;
 
 DECLARE_ARRLIST(VulkanBoundVariable);
@@ -343,6 +350,13 @@ typedef struct {
 } ShaderBuffer;
 DECLARE_ARRLIST(ShaderBuffer);
 
+DECLARE_HASHMAP(const char*, size_t, ShaderMap);
+
+typedef struct {
+    HASHMAP_ShaderMap mapping;
+    ARRLIST_VulkanShaderPtr contents;
+} ShaderRegistry;
+
 typedef struct {
     ARRLIST_ShaderLocation externals;
     ARRLIST_ShaderBuffer ebuffers;
@@ -353,6 +367,7 @@ typedef struct {
     size_t pixels;
     Geometry geometry;
     Vector2 viewport;
+    ShaderRegistry shaders;
 } Renderer;
 
 #endif

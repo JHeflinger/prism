@@ -1,15 +1,16 @@
 #ifndef RENDERER_H
 #define RENDERER_H
 
-#include "renderer/camera.h"
-#include "renderer/light.h"
-#include "renderer/material.h"
 #include "renderer/primitive.h"
-#include "renderer/mesh.h"
-#include "renderer/splat.h"
-#include "renderer/deform.h"
 #include "renderer/simulator.h"
 #include "renderer/animation.h"
+#include "renderer/material.h"
+#include "renderer/deform.h"
+#include "renderer/shader.h"
+#include "renderer/camera.h"
+#include "renderer/light.h"
+#include "renderer/splat.h"
+#include "renderer/mesh.h"
 
 Renderer* RawRendererRef();
 
