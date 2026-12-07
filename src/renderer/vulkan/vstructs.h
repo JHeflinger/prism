@@ -272,7 +272,7 @@ typedef enum {
 	STORAGE_BUFFER = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
 	STORAGE_IMAGE = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
     IMAGE_SAMPLER = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-} VulkanVariableType;
+} VulkanResourceType;
 
 typedef enum {
     READ_WRITE = 0,
@@ -292,7 +292,7 @@ typedef struct {
 } SchrodingSize;
 
 typedef struct {
-	VulkanVariableType type;
+	VulkanResourceType type;
 	SchrodingRef data;
 	SchrodingSize size;
     VariableUsageType usage;

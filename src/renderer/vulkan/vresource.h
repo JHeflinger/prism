@@ -8,15 +8,17 @@
 typedef uint32_t VulkanResourceHandle;
 typedef void* VulkanResourceMapping;
 
+#define INVALID_RESOURCE ((VulkanResourceHandle)(-1))
+
 VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size);
 
 BOOL ResourceExists(const char* name);
 
 VulkanResourceHandle FindResource(const char* name);
 
-VulkanResourceMapping FindResouceMapping(const char* name);
+VulkanResourceMapping* FindResouceMappings(const char* name);
 
-VulkanResourceMapping ResourceMapping(VulkanResourceHandle handle);
+VulkanResourceMapping* ResourceMappings(VulkanResourceHandle handle);
 
 void DestroyVulkanResources();
 
