@@ -83,6 +83,4 @@ BOOL VINIT_Core(VulkanCore* core);
 
 BOOL VINIT_Vulkan(VulkanObject* vulkan);
 
-void VINIT_SetVulkanInitContext(Renderer* renderer);
-
 #endif

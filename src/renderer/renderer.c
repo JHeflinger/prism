@@ -135,10 +135,6 @@ void InitializeRenderer() {
     g_renderer.pixels = (size_t)g_renderer.dimensions.x * (size_t)g_renderer.dimensions.y;
 
     // initialize vulkan resources
-	VUTIL_SetVulkanUtilsContext(&g_renderer);
-	VINIT_SetVulkanInitContext(&g_renderer);
-	VUPDT_SetVulkanUpdateContext(&g_renderer);
-	VCLEAN_SetVulkanCleanContext(&g_renderer);
 	BOOL result = VINIT_Vulkan(&(g_renderer.vulkan));
 	EZ_ASSERT(result, "Failed to initialize vulkan");
 

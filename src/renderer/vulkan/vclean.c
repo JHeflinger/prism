@@ -1,8 +1,6 @@
 #include "vclean.h"
 #include "renderer/vulkan/vutils.h"
-#include "renderer/subsurface.h"
-
-static Renderer* g_vclean_renderer_ref = NULL;
+#include "renderer/renderer.h"
 
 void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
     for (size_t i = 0; i < shaders->size; i++) {
@@ -51,7 +49,7 @@ void VCLEAN_BVH(VulkanBVH* bvh) {
 
 void VCLEAN_Simulation(VulkanFluidSimulation* vfs) {
     VUTIL_DestroyImage(vfs->density.image);
-    vkDestroySampler(g_vclean_renderer_ref->vulkan.core.general.interface, vfs->density.sampler, NULL);
+    vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, vfs->density.sampler, NULL);
 }
 
 void VCLEAN_Normals(VulkanTransformables* normals) {
@@ -143,9 +141,9 @@ void VCLEAN_RenderData(VulkanRenderData* renderdata) {
         VUTIL_DestroyBuffer(renderdata->ubos.geometry_objects[i]);
         VUTIL_DestroyBuffer(renderdata->ubos.simulation_objects[i]);
     }
-    for (size_t i = 0; i < g_vclean_renderer_ref->vulkan.core.shaders.size; i++) {
-        vkDestroyDescriptorPool(g_vclean_renderer_ref->vulkan.core.general.interface, renderdata->descriptors[i].pool, NULL);
-        vkDestroyDescriptorSetLayout(g_vclean_renderer_ref->vulkan.core.general.interface, renderdata->descriptors[i].layout, NULL);
+    for (size_t i = 0; i < RawRendererRef()->vulkan.core.shaders.size; i++) {
+        vkDestroyDescriptorPool(RawRendererRef()->vulkan.core.general.interface, renderdata->descriptors[i].pool, NULL);
+        vkDestroyDescriptorSetLayout(RawRendererRef()->vulkan.core.general.interface, renderdata->descriptors[i].layout, NULL);
     }
     VCLEAN_Bridge(renderdata->overlay_bridge);
     EZ_FREE(renderdata->descriptors);
@@ -168,9 +166,9 @@ void VCLEAN_RenderContext(VulkanRenderContext* context) {
 
     VCLEAN_RenderData(&(context->renderdata));
 
-    for (size_t i = 0; i < g_vclean_renderer_ref->vulkan.core.shaders.size; i++) {
-        vkDestroyPipeline(g_vclean_renderer_ref->vulkan.core.general.interface, context->pipeline.pipeline[i], NULL);
-        vkDestroyPipelineLayout(g_vclean_renderer_ref->vulkan.core.general.interface, context->pipeline.layout[i], NULL);
+    for (size_t i = 0; i < RawRendererRef()->vulkan.core.shaders.size; i++) {
+        vkDestroyPipeline(RawRendererRef()->vulkan.core.general.interface, context->pipeline.pipeline[i], NULL);
+        vkDestroyPipelineLayout(RawRendererRef()->vulkan.core.general.interface, context->pipeline.layout[i], NULL);
     }
     EZ_FREE(context->pipeline.pipeline);
     EZ_FREE(context->pipeline.layout);
@@ -178,23 +176,23 @@ void VCLEAN_RenderContext(VulkanRenderContext* context) {
 
 void VCLEAN_Bridge(VulkanDataBuffer* bridges) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        vkUnmapMemory(g_vclean_renderer_ref->vulkan.core.general.interface, bridges[i].memory);
+        vkUnmapMemory(RawRendererRef()->vulkan.core.general.interface, bridges[i].memory);
         VUTIL_DestroyBuffer(bridges[i]);
     }
 }
 
 void VCLEAN_Scheduler(VulkanScheduler* scheduler) {
     for (int i = 0; i < CPUSWAP_LENGTH; i++)
-        vkDestroyFence(g_vclean_renderer_ref->vulkan.core.general.interface, scheduler->syncro.fences[i], NULL);
-    vkDestroyCommandPool(g_vclean_renderer_ref->vulkan.core.general.interface, scheduler->commands.pool, NULL);
-    vkDestroySemaphore(g_vclean_renderer_ref->vulkan.core.general.interface, scheduler->semaphore, NULL);
+        vkDestroyFence(RawRendererRef()->vulkan.core.general.interface, scheduler->syncro.fences[i], NULL);
+    vkDestroyCommandPool(RawRendererRef()->vulkan.core.general.interface, scheduler->commands.pool, NULL);
+    vkDestroySemaphore(RawRendererRef()->vulkan.core.general.interface, scheduler->semaphore, NULL);
 }
 
 void VCLEAN_Transfer(VulkanTransfer* transfer) {
-    vkFreeCommandBuffers(g_vclean_renderer_ref->vulkan.core.general.interface, transfer->pool, CPUSWAP_LENGTH, transfer->commands);
-    vkDestroyCommandPool(g_vclean_renderer_ref->vulkan.core.general.interface, transfer->pool, NULL);
-    vkDestroySemaphore(g_vclean_renderer_ref->vulkan.core.general.interface, transfer->semaphore, NULL);
-    vkUnmapMemory(g_vclean_renderer_ref->vulkan.core.general.interface, transfer->staging.memory);
+    vkFreeCommandBuffers(RawRendererRef()->vulkan.core.general.interface, transfer->pool, CPUSWAP_LENGTH, transfer->commands);
+    vkDestroyCommandPool(RawRendererRef()->vulkan.core.general.interface, transfer->pool, NULL);
+    vkDestroySemaphore(RawRendererRef()->vulkan.core.general.interface, transfer->semaphore, NULL);
+    vkUnmapMemory(RawRendererRef()->vulkan.core.general.interface, transfer->staging.memory);
     VUTIL_DestroyBuffer(transfer->staging);
 }
 
@@ -209,12 +207,8 @@ void VCLEAN_Core(VulkanCore* core) {
 }
 
 void VCLEAN_Vulkan(VulkanObject* vulkan) {
-    vkDeviceWaitIdle(g_vclean_renderer_ref->vulkan.core.general.interface);
-    VCLEAN_ExtendedBuffers(&(g_vclean_renderer_ref->ebuffers));
+    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
+    VCLEAN_ExtendedBuffers(&(RawRendererRef()->ebuffers));
     VCLEAN_Metadata(&(vulkan->metadata));
     VCLEAN_Core(&(vulkan->core));
-}
-
-void VCLEAN_SetVulkanCleanContext(Renderer* renderer) {
-    g_vclean_renderer_ref = renderer;
 }

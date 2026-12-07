@@ -4,8 +4,6 @@
 #include "renderer/vulkan/vstructs.h"
 #include <easyfile.h>
 
-void VUTIL_SetVulkanUtilsContext(Renderer* renderer);
-
 VKAPI_ATTR VkBool32 VKAPI_CALL VUTIL_VulkanDebugCallback(
     VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
     VkDebugUtilsMessageTypeFlagsEXT messageType,

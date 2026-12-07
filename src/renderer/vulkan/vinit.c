@@ -2,78 +2,60 @@
 #include "renderer/vulkan/vutils.h"
 #include "renderer/vulkan/vupdate.h"
 #include "renderer/vulkan/vshaders.h"
-#include "renderer/subsurface.h"
+#include "renderer/renderer.h"
 #include <GLFW/glfw3.h>
 #include <util/logger.h>
 
-static Renderer* g_vinit_renderer_ref = NULL;
-
 BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/vertex.comp",
         "shaders/vertex.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/centroids.comp",
         "shaders/centroids.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/histogram.comp",
         "shaders/histogram.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/history.comp",
         "shaders/history.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/scatter.comp",
         "shaders/scatter.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/leaves.comp",
         "shaders/leaves.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/bvh.comp",
         "shaders/bvh.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/rebind.comp",
         "shaders/rebind.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/default.comp",
         "shaders/default.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/path.comp",
         "shaders/path.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/fluid.comp",
         "shaders/fluid.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/denoise.comp",
         "shaders/denoise.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/tonemap.comp",
         "shaders/tonemap.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/analyze.comp",
         "shaders/analyze.comp.spv"));
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        g_vinit_renderer_ref,
         "expanded/overlay.comp",
         "shaders/overlay.comp.spv"));
-    for (size_t i = 0; i < g_vinit_renderer_ref->externals.size; i++) {
+    for (size_t i = 0; i < RawRendererRef()->externals.size; i++) {
         ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-            g_vinit_renderer_ref,
-            g_vinit_renderer_ref->externals.data[i].location,
-            g_vinit_renderer_ref->externals.data[i].binary
+            RawRendererRef()->externals.data[i].location,
+            RawRendererRef()->externals.data[i].binary
         ));
     }
 	return TRUE;
@@ -110,31 +92,31 @@ BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array) {
 }
 
 BOOL VINIT_Transforms(VulkanDataBuffer* transforms) {
-    VUTIL_CreateStorageBuffer(sizeof(MeshDescriptor) * g_vinit_renderer_ref->geometry.meshes.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, transforms);
+    VUTIL_CreateStorageBuffer(sizeof(MeshDescriptor) * RawRendererRef()->geometry.meshes.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, transforms);
     VUPDT_Transforms(transforms);
     return TRUE;
 }
 
 BOOL VINIT_Skins(VulkanDataBuffer* skins) {
-    VUTIL_CreateStorageBuffer(sizeof(VertexSkin) * g_vinit_renderer_ref->geometry.skins.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, skins);
+    VUTIL_CreateStorageBuffer(sizeof(VertexSkin) * RawRendererRef()->geometry.skins.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, skins);
     VUPDT_Skins(skins);
     return TRUE;
 }
 
 BOOL VINIT_Poses(VulkanDataBuffer* poses) {
-    VUTIL_CreateStorageBuffer(sizeof(mat4) * g_vinit_renderer_ref->geometry.poses.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, poses);
+    VUTIL_CreateStorageBuffer(sizeof(mat4) * RawRendererRef()->geometry.poses.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, poses);
     VUPDT_Poses(poses);
     return TRUE;
 }
 
 BOOL VINIT_Lights(VulkanDataBuffer* lights) {
-    VUTIL_CreateStorageBuffer(sizeof(SceneLight) * g_vinit_renderer_ref->geometry.lights.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, lights);
+    VUTIL_CreateStorageBuffer(sizeof(SceneLight) * RawRendererRef()->geometry.lights.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, lights);
     VUPDT_Lights(lights);
     return TRUE;
 }
 
 BOOL VINIT_Subsurface(VulkanDataBuffer* gsss) {
-    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * g_vinit_renderer_ref->geometry.gsss.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, gsss);
+    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * RawRendererRef()->geometry.gsss.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, gsss);
     VUPDT_Subsurface(gsss);
     return TRUE;
 }
@@ -150,15 +132,15 @@ BOOL VINIT_Textures(VulkanDataBuffer* textures) {
 }
 
 BOOL VINIT_UVs(VulkanDataBuffer* uvs) {
-    VUTIL_CreateStorageBuffer(sizeof(vec2) * g_vinit_renderer_ref->geometry.uvs.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, uvs);
+    VUTIL_CreateStorageBuffer(sizeof(vec2) * RawRendererRef()->geometry.uvs.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, uvs);
     VUPDT_UVs(uvs);
     return TRUE;
 }
 
 BOOL VINIT_Queue(VkQueue* queue) {
-	VulkanFamilyGroup families = VUTIL_FindQueueFamilies(g_vinit_renderer_ref->vulkan.core.general.gpu);
+	VulkanFamilyGroup families = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
     vkGetDeviceQueue(
-		g_vinit_renderer_ref->vulkan.core.general.interface,
+		RawRendererRef()->vulkan.core.general.interface,
 		families.graphics.value,
 		0,
 		queue);
@@ -167,13 +149,13 @@ BOOL VINIT_Queue(VkQueue* queue) {
 
 BOOL VINIT_Commands(VulkanCommands* commands) {
 	// create command pool
-    VulkanFamilyGroup queueFamilyIndices = VUTIL_FindQueueFamilies(g_vinit_renderer_ref->vulkan.core.general.gpu);
+    VulkanFamilyGroup queueFamilyIndices = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
     VkCommandPoolCreateInfo poolInfo = { 0 };
     poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     poolInfo.queueFamilyIndex = queueFamilyIndices.graphics.value;
     VkResult result = vkCreateCommandPool(
-		g_vinit_renderer_ref->vulkan.core.general.interface,
+		RawRendererRef()->vulkan.core.general.interface,
 		&poolInfo, NULL, &(commands->pool));
     if (result != VK_SUCCESS) {
 		EZ_FATAL("Failed to create command pool!");
@@ -187,7 +169,7 @@ BOOL VINIT_Commands(VulkanCommands* commands) {
     allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     allocInfo.commandBufferCount = CPUSWAP_LENGTH;
     result = vkAllocateCommandBuffers(
-		g_vinit_renderer_ref->vulkan.core.general.interface,
+		RawRendererRef()->vulkan.core.general.interface,
 		&allocInfo,
 		commands->commands);
     if (result != VK_SUCCESS) {
@@ -204,7 +186,7 @@ BOOL VINIT_Syncro(VulkanSyncro* syncro) {
         fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         if (i != 0) fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
         VkResult result = vkCreateFence(
-			g_vinit_renderer_ref->vulkan.core.general.interface,
+			RawRendererRef()->vulkan.core.general.interface,
 			&fenceInfo, NULL, &(syncro->fences[i]));
         if (result != VK_SUCCESS) {
 			EZ_FATAL("Failed to create fence");
@@ -237,19 +219,19 @@ BOOL VINIT_UniformBuffers(UBOArray* ubos) {
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &(ubos->simulation_objects[i]));
         vkMapMemory(
-            g_vinit_renderer_ref->vulkan.core.general.interface,
+            RawRendererRef()->vulkan.core.general.interface,
             ubos->objects[i].memory,
             0, sizeof(UniformBufferObject), 0, &(ubos->mapped[i]));
         vkMapMemory(
-            g_vinit_renderer_ref->vulkan.core.general.interface,
+            RawRendererRef()->vulkan.core.general.interface,
             ubos->overlay_objects[i].memory,
             0, sizeof(OverlayUniformBufferObject), 0, &(ubos->overlay_mapped[i]));
         vkMapMemory(
-            g_vinit_renderer_ref->vulkan.core.general.interface,
+            RawRendererRef()->vulkan.core.general.interface,
             ubos->geometry_objects[i].memory,
             0, sizeof(GeometryUniformBufferObject), 0, &(ubos->geometry_mapped[i]));
         vkMapMemory(
-            g_vinit_renderer_ref->vulkan.core.general.interface,
+            RawRendererRef()->vulkan.core.general.interface,
             ubos->simulation_objects[i].memory,
             0, sizeof(SimulationUniformBufferObject), 0, &(ubos->simulation_mapped[i]));
     }
@@ -257,9 +239,9 @@ BOOL VINIT_UniformBuffers(UBOArray* ubos) {
 }
 
 BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
-    size_t num_shaders = g_vinit_renderer_ref->vulkan.core.shaders.size;
+    size_t num_shaders = RawRendererRef()->vulkan.core.shaders.size;
     for (size_t i = 0; i < num_shaders; i++) {
-        VulkanShader* shader = g_vinit_renderer_ref->vulkan.core.shaders.data[i];
+        VulkanShader* shader = RawRendererRef()->vulkan.core.shaders.data[i];
         size_t vars = shader->variables[0].size;
         VkDescriptorPoolSize* poolSizes = EZ_ALLOC(vars, sizeof(VkDescriptorPoolSize));
         VkDescriptorSetLayoutBinding* bindings = EZ_ALLOC(vars, sizeof(VkDescriptorSetLayoutBinding));
@@ -276,7 +258,7 @@ BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
         layoutInfo.bindingCount = vars;
         layoutInfo.pBindings = bindings;
         VkResult result = vkCreateDescriptorSetLayout(
-            g_vinit_renderer_ref->vulkan.core.general.interface,
+            RawRendererRef()->vulkan.core.general.interface,
             &layoutInfo, NULL, &(descriptors[i].layout));
         if (result != VK_SUCCESS) {
             EZ_FATAL("Failed to create descriptor set layout!");
@@ -288,7 +270,7 @@ BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
         poolInfo.pPoolSizes = poolSizes;
         poolInfo.maxSets = CPUSWAP_LENGTH;
         result = vkCreateDescriptorPool(
-            g_vinit_renderer_ref->vulkan.core.general.interface,
+            RawRendererRef()->vulkan.core.general.interface,
             &poolInfo, NULL, &(descriptors[i].pool));
         if (result != VK_SUCCESS) {
             EZ_FATAL("Failed to create descriptor pool!");
@@ -302,7 +284,7 @@ BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
         allocInfo.descriptorSetCount = CPUSWAP_LENGTH;
         allocInfo.pSetLayouts = layouts;
         result = vkAllocateDescriptorSets(
-            g_vinit_renderer_ref->vulkan.core.general.interface,
+            RawRendererRef()->vulkan.core.general.interface,
             &allocInfo, descriptors[i].sets);
         if (result != VK_SUCCESS) {
             EZ_FATAL("Failed to create descriptor sets!");
@@ -316,8 +298,8 @@ BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
 }
 
 BOOL VINIT_ShaderStorageBuffers(VulkanDataBuffer* ssbo_array) {
-    uint32_t imgw = (uint32_t)g_vinit_renderer_ref->dimensions.x;
-    uint32_t imgh = (uint32_t)g_vinit_renderer_ref->dimensions.y;
+    uint32_t imgw = (uint32_t)RawRendererRef()->dimensions.x;
+    uint32_t imgh = (uint32_t)RawRendererRef()->dimensions.y;
     RayGenerator* raygens = EZ_ALLOC(imgw * imgh, sizeof(RayGenerator));
     for (size_t i = 0; i < imgw * imgh; i++) raygens[i].tid = (uint32_t)-1;
 
@@ -329,9 +311,9 @@ BOOL VINIT_ShaderStorageBuffers(VulkanDataBuffer* ssbo_array) {
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
         &stagingBuffer);
     void* data;
-    vkMapMemory(g_vinit_renderer_ref->vulkan.core.general.interface, stagingBuffer.memory, 0, bufferSize, 0, &data);
+    vkMapMemory(RawRendererRef()->vulkan.core.general.interface, stagingBuffer.memory, 0, bufferSize, 0, &data);
     memcpy(data, raygens, (size_t)bufferSize);
-    vkUnmapMemory(g_vinit_renderer_ref->vulkan.core.general.interface, stagingBuffer.memory);
+    vkUnmapMemory(RawRendererRef()->vulkan.core.general.interface, stagingBuffer.memory);
 
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_CreateBuffer(
@@ -342,14 +324,14 @@ BOOL VINIT_ShaderStorageBuffers(VulkanDataBuffer* ssbo_array) {
         VUTIL_CopyBuffer(stagingBuffer.buffer, ssbo_array[i].buffer, bufferSize);
     }
 
-    vkDestroyBuffer(g_vinit_renderer_ref->vulkan.core.general.interface, stagingBuffer.buffer, NULL);
-    vkFreeMemory(g_vinit_renderer_ref->vulkan.core.general.interface, stagingBuffer.memory, NULL);
+    vkDestroyBuffer(RawRendererRef()->vulkan.core.general.interface, stagingBuffer.buffer, NULL);
+    vkFreeMemory(RawRendererRef()->vulkan.core.general.interface, stagingBuffer.memory, NULL);
     EZ_FREE(raygens);
     return TRUE;
 }
 
 BOOL VINIT_RenderData(VulkanRenderData* renderdata) {
-    renderdata->descriptors = EZ_ALLOC(g_vinit_renderer_ref->vulkan.core.shaders.size, sizeof(VulkanDescriptors));
+    renderdata->descriptors = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VulkanDescriptors));
 	if (!VINIT_ShaderStorageBuffers(renderdata->ssbos)) return FALSE;
 	if (!VINIT_UniformBuffers(&(renderdata->ubos))) return FALSE;
 	if (!VINIT_OverlaySSBOs(renderdata->overlay_ssbos)) return FALSE;
@@ -359,13 +341,13 @@ BOOL VINIT_RenderData(VulkanRenderData* renderdata) {
 }
 
 BOOL VINIT_Pipeline(VulkanPipeline* pipeline) {
-    pipeline->pipeline = EZ_ALLOC(g_vinit_renderer_ref->vulkan.core.shaders.size, sizeof(VkPipeline));
-    pipeline->layout = EZ_ALLOC(g_vinit_renderer_ref->vulkan.core.shaders.size, sizeof(VkPipelineLayout));
-    size_t num_shaders = g_vinit_renderer_ref->vulkan.core.shaders.size;
+    pipeline->pipeline = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VkPipeline));
+    pipeline->layout = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VkPipelineLayout));
+    size_t num_shaders = RawRendererRef()->vulkan.core.shaders.size;
     VkShaderModule* shadermodules = EZ_ALLOC(num_shaders, sizeof(VkShaderModule));
     VkComputePipelineCreateInfo* pipelineInfos = EZ_ALLOC(num_shaders, sizeof(VkComputePipelineCreateInfo));
     for (size_t i = 0; i < num_shaders; i++) {
-        VulkanShader* shader = g_vinit_renderer_ref->vulkan.core.shaders.data[i];
+        VulkanShader* shader = RawRendererRef()->vulkan.core.shaders.data[i];
         ez_File* shadercode = ez_load_file(shader->filename);
         shadermodules[i] = VUTIL_CreateShader(shadercode);
         ez_free_file(shadercode);
@@ -384,12 +366,12 @@ BOOL VINIT_Pipeline(VulkanPipeline* pipeline) {
         VkPipelineLayoutCreateInfo layoutInfo = { 0 };
         layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
         layoutInfo.setLayoutCount = 1;
-        layoutInfo.pSetLayouts = &(g_vinit_renderer_ref->vulkan.core.context.renderdata.descriptors[i].layout);
+        layoutInfo.pSetLayouts = &(RawRendererRef()->vulkan.core.context.renderdata.descriptors[i].layout);
         layoutInfo.pushConstantRangeCount = 1;
         layoutInfo.pPushConstantRanges = &pushRange;
 
         VkResult result = vkCreatePipelineLayout(
-            g_vinit_renderer_ref->vulkan.core.general.interface,
+            RawRendererRef()->vulkan.core.general.interface,
             &(layoutInfo), NULL, &(pipeline->layout[i]));
         if (result != VK_SUCCESS) {
             EZ_FATAL("Failed to create pipeline layout!");
@@ -402,7 +384,7 @@ BOOL VINIT_Pipeline(VulkanPipeline* pipeline) {
     }
 
     VkResult result = vkCreateComputePipelines(
-        g_vinit_renderer_ref->vulkan.core.general.interface,
+        RawRendererRef()->vulkan.core.general.interface,
         VK_NULL_HANDLE, num_shaders, pipelineInfos, NULL, pipeline->pipeline);
     if (result != VK_SUCCESS) {
         EZ_FATAL("Failed to create pipeline!");
@@ -410,7 +392,7 @@ BOOL VINIT_Pipeline(VulkanPipeline* pipeline) {
     }
 
     for (size_t i = 0; i < num_shaders; i++)
-	    vkDestroyShaderModule(g_vinit_renderer_ref->vulkan.core.general.interface, shadermodules[i], NULL);
+	    vkDestroyShaderModule(RawRendererRef()->vulkan.core.general.interface, shadermodules[i], NULL);
     EZ_FREE(shadermodules);
     EZ_FREE(pipelineInfos);
 
@@ -435,26 +417,26 @@ BOOL VINIT_Scheduler(VulkanScheduler* scheduler) {
     VkSemaphoreCreateInfo sci = { 0 };
     sci.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     sci.pNext = &typeInfo;
-    vkCreateSemaphore(g_vinit_renderer_ref->vulkan.core.general.interface, &sci, NULL, &scheduler->semaphore);
+    vkCreateSemaphore(RawRendererRef()->vulkan.core.general.interface, &sci, NULL, &scheduler->semaphore);
     scheduler->signal = 0;
 
     return TRUE;
 }
 
 BOOL VINIT_Transfer(VulkanTransfer* transfer) {
-    VulkanFamilyGroup families = VUTIL_FindQueueFamilies(g_vinit_renderer_ref->vulkan.core.general.gpu);
-    vkGetDeviceQueue(g_vinit_renderer_ref->vulkan.core.general.interface, families.transfer.value, 0, &transfer->queue);
+    VulkanFamilyGroup families = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
+    vkGetDeviceQueue(RawRendererRef()->vulkan.core.general.interface, families.transfer.value, 0, &transfer->queue);
     VkCommandPoolCreateInfo pi = { 0 };
     pi.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     pi.queueFamilyIndex = families.transfer.value;
-    vkCreateCommandPool(g_vinit_renderer_ref->vulkan.core.general.interface, &pi, NULL, &transfer->pool);
+    vkCreateCommandPool(RawRendererRef()->vulkan.core.general.interface, &pi, NULL, &transfer->pool);
     VkCommandBufferAllocateInfo ai = { 0 };
     ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     ai.commandPool = transfer->pool;
     ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     ai.commandBufferCount = CPUSWAP_LENGTH;
-    vkAllocateCommandBuffers(g_vinit_renderer_ref->vulkan.core.general.interface, &ai, transfer->commands);
+    vkAllocateCommandBuffers(RawRendererRef()->vulkan.core.general.interface, &ai, transfer->commands);
     VkSemaphoreTypeCreateInfo sti = { 0 };
     sti.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
     sti.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
@@ -462,7 +444,7 @@ BOOL VINIT_Transfer(VulkanTransfer* transfer) {
     VkSemaphoreCreateInfo sci = { 0 };
     sci.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     sci.pNext = &sti;
-    vkCreateSemaphore(g_vinit_renderer_ref->vulkan.core.general.interface, &sci, NULL, &transfer->semaphore);
+    vkCreateSemaphore(RawRendererRef()->vulkan.core.general.interface, &sci, NULL, &transfer->semaphore);
     transfer->signal = 0;
     transfer->pending = 0;
     transfer->index = 0;
@@ -472,7 +454,7 @@ BOOL VINIT_Transfer(VulkanTransfer* transfer) {
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
         &transfer->staging);
-    vkMapMemory(g_vinit_renderer_ref->vulkan.core.general.interface,
+    vkMapMemory(RawRendererRef()->vulkan.core.general.interface,
         transfer->staging.memory, 0, INITIAL_TRANSFER_STAGE_SIZE, 0,
         &transfer->mapped);
     transfer->size = INITIAL_TRANSFER_STAGE_SIZE;
@@ -482,11 +464,11 @@ BOOL VINIT_Transfer(VulkanTransfer* transfer) {
 BOOL VINIT_Bridge(VulkanDataBuffer* bridges) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_CreateBuffer(
-            g_vinit_renderer_ref->dimensions.x * g_vinit_renderer_ref->dimensions.y * 4, // Assuming VK_FORMAT_B8G8R8A8_SRGB
+            RawRendererRef()->dimensions.x * RawRendererRef()->dimensions.y * 4, // Assuming VK_FORMAT_B8G8R8A8_SRGB
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
             &(bridges[i]));
-        vkMapMemory(g_vinit_renderer_ref->vulkan.core.general.interface, bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(g_vinit_renderer_ref->swapchain.reference[i]));
+        vkMapMemory(RawRendererRef()->vulkan.core.general.interface, bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(RawRendererRef()->swapchain.reference[i]));
     }
     return TRUE;
 }
@@ -498,7 +480,7 @@ BOOL VINIT_OverlayBridge(VulkanDataBuffer* bridges) {
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
             &(bridges[i]));
-        vkMapMemory(g_vinit_renderer_ref->vulkan.core.general.interface, bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(g_vinit_renderer_ref->vulkan.core.context.renderdata.overlay_mapped[i]));
+        vkMapMemory(RawRendererRef()->vulkan.core.general.interface, bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(RawRendererRef()->vulkan.core.context.renderdata.overlay_mapped[i]));
     }
     return TRUE;
 }
@@ -514,8 +496,8 @@ BOOL VINIT_RenderContext(VulkanRenderContext* context) {
 
 BOOL VINIT_BVH(VulkanBVH* bvh) {
     // combined triangles + splats size
-    size_t fullcount = g_vinit_renderer_ref->geometry.triangles.maxsize + g_vinit_renderer_ref->geometry.splats.maxsize;
-    size_t maxcount = g_vinit_renderer_ref->geometry.triangles.maxsize > g_vinit_renderer_ref->geometry.splats.maxsize ? g_vinit_renderer_ref->geometry.triangles.maxsize : g_vinit_renderer_ref->geometry.splats.maxsize;
+    size_t fullcount = RawRendererRef()->geometry.triangles.maxsize + RawRendererRef()->geometry.splats.maxsize;
+    size_t maxcount = RawRendererRef()->geometry.triangles.maxsize > RawRendererRef()->geometry.splats.maxsize ? RawRendererRef()->geometry.triangles.maxsize : RawRendererRef()->geometry.splats.maxsize;
 
     size_t groups = (size_t)ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
     VUTIL_CreateStorageBuffer(16 * sizeof(uint32_t) * groups, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->workhistory)); // workgroup history
@@ -535,9 +517,9 @@ BOOL VINIT_BVH(VulkanBVH* bvh) {
 
 BOOL VINIT_Simulation(VulkanFluidSimulation* vfs) {
     VUTIL_CreateImage3D(
-        g_vinit_renderer_ref->geometry.fluid.width + 2,
-        g_vinit_renderer_ref->geometry.fluid.height + 2,
-        g_vinit_renderer_ref->geometry.fluid.length + 2,
+        RawRendererRef()->geometry.fluid.width + 2,
+        RawRendererRef()->geometry.fluid.height + 2,
+        RawRendererRef()->geometry.fluid.length + 2,
         1,
         VK_SAMPLE_COUNT_1_BIT,
         VK_FORMAT_R32_SFLOAT,
@@ -552,7 +534,7 @@ BOOL VINIT_Simulation(VulkanFluidSimulation* vfs) {
 }
 
 BOOL VINIT_Normals(VulkanTransformables* normals) {
-    size_t arrsize = sizeof(vec4) * g_vinit_renderer_ref->geometry.normals.maxsize;
+    size_t arrsize = sizeof(vec4) * RawRendererRef()->geometry.normals.maxsize;
     VUTIL_CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(normals->original));
     VUTIL_CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(normals->transformed));
     VUPDT_Normals(normals);
@@ -560,7 +542,7 @@ BOOL VINIT_Normals(VulkanTransformables* normals) {
 }
 
 BOOL VINIT_Vertices(VulkanTransformables* vertices) {
-    size_t arrsize = sizeof(vec4) * g_vinit_renderer_ref->geometry.vertices.maxsize;
+    size_t arrsize = sizeof(vec4) * RawRendererRef()->geometry.vertices.maxsize;
     VUTIL_CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(vertices->original));
     VUTIL_CreateStorageBuffer(arrsize, 0, &(vertices->transformed));
     VUPDT_Vertices(vertices);
@@ -568,13 +550,13 @@ BOOL VINIT_Vertices(VulkanTransformables* vertices) {
 }
 
 BOOL VINIT_Triangles(VulkanDataBuffer* triangles) {
-    VUTIL_CreateStorageBuffer(sizeof(Triangle) * g_vinit_renderer_ref->geometry.triangles.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, triangles);
+    VUTIL_CreateStorageBuffer(sizeof(Triangle) * RawRendererRef()->geometry.triangles.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, triangles);
     VUPDT_Triangles(triangles);
     return TRUE;
 }
 
 BOOL VINIT_Splats(VulkanSplats* splats) {
-    size_t arrsize = sizeof(GaussianSplat) * g_vinit_renderer_ref->geometry.splats.maxsize;
+    size_t arrsize = sizeof(GaussianSplat) * RawRendererRef()->geometry.splats.maxsize;
     VUTIL_CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(splats->original));
     VUTIL_CreateStorageBuffer(arrsize, 0, &(splats->transformed));
     VUPDT_Splats(splats);
@@ -582,19 +564,19 @@ BOOL VINIT_Splats(VulkanSplats* splats) {
 }
 
 BOOL VINIT_Emissives(VulkanDataBuffer* emissives) {
-    VUTIL_CreateStorageBuffer(sizeof(TriangleID) * g_vinit_renderer_ref->geometry.emissives.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, emissives);
+    VUTIL_CreateStorageBuffer(sizeof(TriangleID) * RawRendererRef()->geometry.emissives.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, emissives);
     VUPDT_Emissives(emissives);
     return TRUE;
 }
 
 BOOL VINIT_Aliases(VulkanDataBuffer* aliases) {
-    VUTIL_CreateStorageBuffer(sizeof(EmissionAlias) * g_vinit_renderer_ref->geometry.aliases.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, aliases);
+    VUTIL_CreateStorageBuffer(sizeof(EmissionAlias) * RawRendererRef()->geometry.aliases.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, aliases);
     VUPDT_Aliases(aliases);
     return TRUE;
 }
 
 BOOL VINIT_Materials(VulkanDataBuffer* materials) {
-    VUTIL_CreateStorageBuffer(sizeof(SurfaceMaterial) * g_vinit_renderer_ref->geometry.materials.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, materials);
+    VUTIL_CreateStorageBuffer(sizeof(SurfaceMaterial) * RawRendererRef()->geometry.materials.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, materials);
     VUPDT_Materials(materials);
     return TRUE;
 }
@@ -602,8 +584,8 @@ BOOL VINIT_Materials(VulkanDataBuffer* materials) {
 BOOL VINIT_TargetsHDR(VulkanImage* hdr_arr) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_CreateImage(
-            g_vinit_renderer_ref->dimensions.x,
-            g_vinit_renderer_ref->dimensions.y,
+            RawRendererRef()->dimensions.x,
+            RawRendererRef()->dimensions.y,
             1,
             VK_SAMPLE_COUNT_1_BIT,
             VK_FORMAT_R32G32B32A32_SFLOAT,
@@ -625,8 +607,8 @@ BOOL VINIT_TargetsHDR(VulkanImage* hdr_arr) {
 static BOOL VINIT_StorageImages(VulkanImage* arr, VkFormat format) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_CreateImage(
-            g_vinit_renderer_ref->dimensions.x,
-            g_vinit_renderer_ref->dimensions.y,
+            RawRendererRef()->dimensions.x,
+            RawRendererRef()->dimensions.y,
             1,
             VK_SAMPLE_COUNT_1_BIT,
             format,
@@ -655,8 +637,8 @@ BOOL VINIT_DenoiseTargets(VulkanRenderContext* context) {
 BOOL VINIT_Targets(VulkanImage* targets_arr) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_CreateImage(
-            g_vinit_renderer_ref->dimensions.x,
-            g_vinit_renderer_ref->dimensions.y,
+            RawRendererRef()->dimensions.x,
+            RawRendererRef()->dimensions.y,
             1,
             VK_SAMPLE_COUNT_1_BIT,
             VK_FORMAT_R8G8B8A8_UNORM,
@@ -695,12 +677,12 @@ BOOL VINIT_General(VulkanGeneral* general) {
     VkInstanceCreateInfo createInfo = { 0 };
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     createInfo.pApplicationInfo = &appInfo;
-    createInfo.enabledExtensionCount = (uint32_t)(g_vinit_renderer_ref->vulkan.metadata.extensions.required.size);
-    createInfo.ppEnabledExtensionNames = g_vinit_renderer_ref->vulkan.metadata.extensions.required.data;
+    createInfo.enabledExtensionCount = (uint32_t)(RawRendererRef()->vulkan.metadata.extensions.required.size);
+    createInfo.ppEnabledExtensionNames = RawRendererRef()->vulkan.metadata.extensions.required.data;
     VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo = { 0 };
     if (ENABLE_VK_VALIDATION_LAYERS) {
-        createInfo.enabledLayerCount = g_vinit_renderer_ref->vulkan.metadata.validation.size;
-        createInfo.ppEnabledLayerNames = g_vinit_renderer_ref->vulkan.metadata.validation.data;
+        createInfo.enabledLayerCount = RawRendererRef()->vulkan.metadata.validation.size;
+        createInfo.ppEnabledLayerNames = RawRendererRef()->vulkan.metadata.validation.data;
 
         // set up additional debug callback for the creation of the instance
         debugCreateInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
@@ -806,8 +788,8 @@ BOOL VINIT_General(VulkanGeneral* general) {
     deviceCreateInfo.pQueueCreateInfos = queueInfos;
     deviceCreateInfo.queueCreateInfoCount = queueCount;
     deviceCreateInfo.pEnabledFeatures = &deviceFeatures;
-    deviceCreateInfo.enabledExtensionCount = g_vinit_renderer_ref->vulkan.metadata.extensions.device.size;
-    deviceCreateInfo.ppEnabledExtensionNames = g_vinit_renderer_ref->vulkan.metadata.extensions.device.data;
+    deviceCreateInfo.enabledExtensionCount = RawRendererRef()->vulkan.metadata.extensions.device.size;
+    deviceCreateInfo.ppEnabledExtensionNames = RawRendererRef()->vulkan.metadata.extensions.device.data;
     result = vkCreateDevice(general->gpu, &deviceCreateInfo, NULL, &(general->interface));
 	if (result != VK_SUCCESS) {
 		EZ_FATAL("Failed to create logical device");
@@ -854,7 +836,7 @@ BOOL VINIT_Core(VulkanCore* core) {
 	if (!VINIT_General(&(core->general))) return FALSE;
     if (!VINIT_Transfer(&(core->transfer))) return FALSE;
 	if (!VINIT_Scheduler(&(core->scheduler))) return FALSE;
-    if (!VINIT_ExtendedBuffers(&g_vinit_renderer_ref->ebuffers)) return FALSE;
+    if (!VINIT_ExtendedBuffers(&RawRendererRef()->ebuffers)) return FALSE;
 	if (!VINIT_Geometry(&(core->geometry))) return FALSE;
 	if (!VINIT_Bridge(core->bridge)) return FALSE;
 	if (!VINIT_RenderContext(&(core->context))) return FALSE;
@@ -865,8 +847,4 @@ BOOL VINIT_Vulkan(VulkanObject* vulkan) {
 	if (!VINIT_Metadata(&(vulkan->metadata))) return FALSE;
 	if (!VINIT_Core(&(vulkan->core))) return FALSE;
     return TRUE;
-}
-
-void VINIT_SetVulkanInitContext(Renderer* renderer) {
-	g_vinit_renderer_ref = renderer;
 }

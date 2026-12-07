@@ -43,6 +43,4 @@ void VUPDT_DescriptorSetsAll(VulkanDescriptors* descriptors);
 
 void VUPDT_UniformBuffers(UBOArray* ubos);
 
-void VUPDT_SetVulkanUpdateContext(Renderer* renderer);
-
 #endif

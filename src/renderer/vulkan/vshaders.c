@@ -1,5 +1,5 @@
 #include "vshaders.h"
-#include "renderer/subsurface.h"
+#include "renderer/renderer.h"
 #include <easymemory.h>
 #include <easyobjects.h>
 #include <util/logger.h>
@@ -22,13 +22,13 @@ static BOOL is_alphanumeric(char c) {
 	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
-static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* name, size_t i, VariableUsageType usage) {
+static VulkanBoundVariable get_bound_variable(const char* name, size_t i, VariableUsageType usage) {
     if (strcmp(name, "OverlayUniformBufferObject") == 0) {
 		return (VulkanBoundVariable) {
 			UNIFORM_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.renderdata.ubos.overlay_objects[i].buffer)
+				&(RawRendererRef()->vulkan.core.context.renderdata.ubos.overlay_objects[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
@@ -43,7 +43,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			UNIFORM_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.renderdata.ubos.objects[i].buffer)
+				&(RawRendererRef()->vulkan.core.context.renderdata.ubos.objects[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
@@ -58,7 +58,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			UNIFORM_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.renderdata.ubos.geometry_objects[i].buffer)
+				&(RawRendererRef()->vulkan.core.context.renderdata.ubos.geometry_objects[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
@@ -73,7 +73,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			UNIFORM_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.renderdata.ubos.simulation_objects[i].buffer)
+				&(RawRendererRef()->vulkan.core.context.renderdata.ubos.simulation_objects[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
@@ -88,7 +88,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			IMAGE_SAMPLER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.fluid.density)
+				&(RawRendererRef()->vulkan.core.geometry.fluid.density)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -97,12 +97,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.renderdata.ssbos[i].buffer)
+				&(RawRendererRef()->vulkan.core.context.renderdata.ssbos[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->pixels)
+					&(RawRendererRef()->pixels)
 				}, 0.0f,
 				sizeof(RayGenerator)
 			}, usage
@@ -112,7 +112,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.hdr[i].view)
+				&(RawRendererRef()->vulkan.core.context.hdr[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -121,7 +121,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.gbuffer[i].view)
+				&(RawRendererRef()->vulkan.core.context.gbuffer[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -130,7 +130,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.denoise_a[i].view)
+				&(RawRendererRef()->vulkan.core.context.denoise_a[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -139,7 +139,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.denoise_b[i].view)
+				&(RawRendererRef()->vulkan.core.context.denoise_b[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -148,7 +148,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.targets[i].view)
+				&(RawRendererRef()->vulkan.core.context.targets[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -157,12 +157,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.triangles.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.triangles.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.triangles.size)
+					&(RawRendererRef()->geometry.triangles.size)
 				}, 0.0f,
 				sizeof(Triangle)
 			}, usage
@@ -172,12 +172,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.splats.transformed.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.splats.transformed.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.splats.size)
+					&(RawRendererRef()->geometry.splats.size)
 				}, 0.0f,
 				sizeof(GaussianSplat)
 			}, usage
@@ -187,12 +187,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.splats.original.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.splats.original.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.splats.size)
+					&(RawRendererRef()->geometry.splats.size)
 				}, 0.0f,
 				sizeof(GaussianSplat)
 			}, usage
@@ -202,12 +202,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.emissives.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.emissives.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.emissives.size)
+					&(RawRendererRef()->geometry.emissives.size)
 				}, 0.0f,
 				sizeof(TriangleID)
 			}, usage
@@ -217,12 +217,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.aliases.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.aliases.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.aliases.size)
+					&(RawRendererRef()->geometry.aliases.size)
 				}, 0.0f,
 				sizeof(EmissionAlias)
 			}, usage
@@ -232,12 +232,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.materials.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.materials.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.materials.size)
+					&(RawRendererRef()->geometry.materials.size)
 				}, 0.0f,
 				sizeof(SurfaceMaterial)
 			}, usage
@@ -247,12 +247,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.vertices.original.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.vertices.original.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.vertices.size)
+					&(RawRendererRef()->geometry.vertices.size)
 				}, 0.0f,
 				sizeof(vec4)
 			}, usage
@@ -262,12 +262,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.vertices.transformed.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.vertices.transformed.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.vertices.size)
+					&(RawRendererRef()->geometry.vertices.size)
 				}, 0.0f,
 				sizeof(vec4)
 			}, usage
@@ -277,12 +277,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.transforms.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.transforms.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.meshes.size)
+					&(RawRendererRef()->geometry.meshes.size)
 				}, 0.0f,
 				sizeof(MeshDescriptor)
 			}, usage
@@ -292,12 +292,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.poses.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.poses.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.poses.size)
+					&(RawRendererRef()->geometry.poses.size)
 				}, 0.0f,
 				sizeof(mat4)
 			}, usage
@@ -307,12 +307,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.skins.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.skins.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.skins.size)
+					&(RawRendererRef()->geometry.skins.size)
 				}, 0.0f,
 				sizeof(VertexSkin)
 			}, usage
@@ -322,12 +322,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.workoffsets.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.workoffsets.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.mostprimitives)
+                    &(RawRendererRef()->geometry.mostprimitives)
 				}, INVOCATION_GROUP_SIZE,
 				sizeof(uint32_t) * 16
 			}, usage
@@ -337,12 +337,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.workhistory.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.workhistory.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.mostprimitives)
+                    &(RawRendererRef()->geometry.mostprimitives)
 				}, INVOCATION_GROUP_SIZE,
 				sizeof(uint32_t) * 16
 			}, usage
@@ -352,12 +352,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.mortons.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.mortons.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.mostprimitives)
+                    &(RawRendererRef()->geometry.mostprimitives)
 				}, 0.0f,
 				sizeof(uint32_t)
 			}, usage
@@ -367,12 +367,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.indices.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.indices.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.mostprimitives)
+                    &(RawRendererRef()->geometry.mostprimitives)
 				}, 0.0f,
 				sizeof(uint32_t)
 			}, usage
@@ -382,12 +382,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.mortonswap.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.mortonswap.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.mostprimitives)
+                    &(RawRendererRef()->geometry.mostprimitives)
 				}, 0.0f,
 				sizeof(uint32_t)
 			}, usage
@@ -397,12 +397,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.indexswap.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.indexswap.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.mostprimitives)
+                    &(RawRendererRef()->geometry.mostprimitives)
 				}, 0.0f,
 				sizeof(uint32_t)
 			}, usage
@@ -412,12 +412,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.boundingboxes.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.boundingboxes.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.mostprimitives)
+                    &(RawRendererRef()->geometry.mostprimitives)
 				}, 0.0f,
 				sizeof(AxisAlignedBoundingBox)
 			}, usage
@@ -427,12 +427,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.meshlinks.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.meshlinks.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.mostprimitives)
+                    &(RawRendererRef()->geometry.mostprimitives)
 				}, 0.0f,
 				sizeof(uint32_t)
 			}, usage
@@ -442,12 +442,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.nodes.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.nodes.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.maxprimitives)
+                    &(RawRendererRef()->geometry.maxprimitives)
 				}, 0.0f,
 				sizeof(BVHNode) * 2
 			}, usage
@@ -457,12 +457,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.flatnodes.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.flatnodes.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-                    &(renderer->geometry.maxprimitives)
+                    &(RawRendererRef()->geometry.maxprimitives)
 				}, 0.0f,
 				sizeof(FlatBVHNode) * 2
 			}, usage
@@ -472,7 +472,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.bvh.buckets.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.bvh.buckets.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
@@ -487,12 +487,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.normals.original.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.normals.original.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.normals.size)
+					&(RawRendererRef()->geometry.normals.size)
 				}, 0.0f,
 				sizeof(vec4)
 			}, usage
@@ -502,12 +502,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.normals.transformed.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.normals.transformed.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.normals.size)
+					&(RawRendererRef()->geometry.normals.size)
 				}, 0.0f,
 				sizeof(vec4)
 			}, usage
@@ -517,12 +517,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.lights.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.lights.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.lights.size)
+					&(RawRendererRef()->geometry.lights.size)
 				}, 0.0f,
 				sizeof(SceneLight)
 			}, usage
@@ -532,12 +532,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.gsss.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.gsss.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.gsss.size)
+					&(RawRendererRef()->geometry.gsss.size)
 				}, 0.0f,
 				sizeof(uint32_t)
 			}, usage
@@ -547,12 +547,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.uvs.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.uvs.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.uvs.size)
+					&(RawRendererRef()->geometry.uvs.size)
 				}, 0.0f,
 				sizeof(vec2)
 			}, usage
@@ -562,12 +562,12 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.geometry.textures.buffer)
+				&(RawRendererRef()->vulkan.core.geometry.textures.buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
 					TRUE,
-					&(renderer->geometry.textures.size)
+					&(RawRendererRef()->geometry.textures.size)
 				}, 0.0f,
 				sizeof(uint32_t)
 			}, usage
@@ -577,7 +577,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(renderer->vulkan.core.context.renderdata.overlay_ssbos[i].buffer)
+				&(RawRendererRef()->vulkan.core.context.renderdata.overlay_ssbos[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
@@ -588,18 +588,18 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 			}, usage
 		};
 	} else {
-        for (size_t i = 0; i < renderer->ebuffers.size; i++)
-            if (strcmp(name, renderer->ebuffers.data[i].bindname) == 0)
+        for (size_t i = 0; i < RawRendererRef()->ebuffers.size; i++)
+            if (strcmp(name, RawRendererRef()->ebuffers.data[i].bindname) == 0)
                 return (VulkanBoundVariable) {
                     STORAGE_BUFFER,
                     (SchrodingRef) {
                         TRUE,
-                        &(renderer->ebuffers.data[i].vbuffer.buffer)
+                        &(RawRendererRef()->ebuffers.data[i].vbuffer.buffer)
                     },
                     (SchrodingSize) {
                         (SchrodingRef) {
                             TRUE,
-                            &(renderer->ebuffers.data[i].size)
+                            &(RawRendererRef()->ebuffers.data[i].size)
                         }, 0.0f,
                         sizeof(char)
                     }, usage
@@ -609,7 +609,7 @@ static VulkanBoundVariable get_bound_variable(Renderer* renderer, const char* na
 	return (VulkanBoundVariable){ 0 };
 }
 
-VulkanShader* GenerateShader(Renderer* context, const char* readfile, const char* sourcefile) {
+VulkanShader* GenerateShader(const char* readfile, const char* sourcefile) {
 	VulkanShader* shader = EZ_ALLOC(1, sizeof(VulkanShader));
 	shader->filename = sourcefile;
 	FILE* f = fopen(readfile, "r");
@@ -651,7 +651,7 @@ VulkanShader* GenerateShader(Renderer* context, const char* readfile, const char
 						ind++;
 					}
 					for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-						ARRLIST_VulkanBoundVariable_add(&vbvs, get_bound_variable(context, identifier, i, usage));
+						ARRLIST_VulkanBoundVariable_add(&vbvs, get_bound_variable(identifier, i, usage));
 					}
 					num_vars++;
 				} else {

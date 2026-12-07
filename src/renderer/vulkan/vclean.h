@@ -61,6 +61,4 @@ void VCLEAN_Core(VulkanCore* core);
 
 void VCLEAN_Vulkan(VulkanObject* vulkan);
 
-void VCLEAN_SetVulkanCleanContext(Renderer* renderer);
-
 #endif

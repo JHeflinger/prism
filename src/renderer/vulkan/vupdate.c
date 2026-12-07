@@ -1,16 +1,16 @@
 #include "vupdate.h"
 #include <easylogger.h>
 #include <util/logger.h>
+#include "ui/panels/recording.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/vulkan/vinit.h"
 #include "renderer/vulkan/vclean.h"
+#include "renderer/subsurface.h"
 #include "renderer/renderer.h"
+#include "renderer/texture.h"
 #include "renderer/overlay.h"
 #include "renderer/rmath.h"
-#include "renderer/subsurface.h"
 #include "renderer/rig.h"
-#include "renderer/texture.h"
-#include "ui/panels/recording.h"
 
 #define TRANSFER_ACQUIRE_VERTICES   (1 << 0)
 #define TRANSFER_ACQUIRE_NORMALS    (1 << 1)
@@ -24,9 +24,7 @@
 #define TRANSFER_ACQUIRE_POSES      (1 << 9)
 #define TRANSFER_ACQUIRE_SKINS      (1 << 10)
 #define TRANSFER_ACQUIRE_UVS        (1 << 11)
-#define PENDING(x) g_vupdt_renderer_ref->vulkan.core.transfer.pending |= x
-
-static Renderer* g_vupdt_renderer_ref = NULL;
+#define PENDING(x) RawRendererRef()->vulkan.core.transfer.pending |= x
 
 static BOOL DenoiseActive() {
     RendererConfig* cfg = &(RendererCamera()->config);
@@ -53,7 +51,7 @@ static void UploadSceneList(const void* data, size_t stride, size_t size, size_t
 }
 
 void VUPDT_ExternalBuffer(ShaderBuffer* ebuffer) {
-    vkDeviceWaitIdle(g_vupdt_renderer_ref->vulkan.core.general.interface);
+    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
     if (ebuffer->vbuffersize != ebuffer->size) {
         VUTIL_DestroyBuffer(ebuffer->vbuffer);
         VUTIL_CreateBuffer(
@@ -73,8 +71,8 @@ void VUPDT_ExternalBuffer(ShaderBuffer* ebuffer) {
 
 void VUPDT_Subsurface(VulkanDataBuffer* gsss) {
     static uint32_t empty[4] = { 0, 0, 0, 0 };
-    const size_t gssssize = g_vupdt_renderer_ref->geometry.gsss.size;
-    vkDeviceWaitIdle(g_vupdt_renderer_ref->vulkan.core.general.interface);
+    const size_t gssssize = RawRendererRef()->geometry.gsss.size;
+    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
     BOOL has = gssssize >= 4;
     size_t bytes = has ? gssssize * sizeof(uint32_t) : sizeof(empty);
     VUTIL_DestroyBuffer(*gsss);
@@ -83,18 +81,18 @@ void VUPDT_Subsurface(VulkanDataBuffer* gsss) {
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         gsss);
-    VUTIL_CopyHostToBuffer(has ? g_vupdt_renderer_ref->geometry.gsss.data : (void*)empty, bytes, bytes, gsss->buffer);
+    VUTIL_CopyHostToBuffer(has ? RawRendererRef()->geometry.gsss.data : (void*)empty, bytes, bytes, gsss->buffer);
     ResolveSubsurfaceUpdate();
 }
 
 void VUPDT_Textures(VulkanDataBuffer* textures) {
-    vkDeviceWaitIdle(g_vupdt_renderer_ref->vulkan.core.general.interface);
-    ARRLIST_uint32_t* packed = &(g_vupdt_renderer_ref->geometry.textures);
+    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
+    ARRLIST_uint32_t* packed = &(RawRendererRef()->geometry.textures);
     if (TexturesNeedUpdate() || packed->size == 0 || packed->data == NULL) PackTextures();
     ResolveTextureUpdate();
     size_t bytes = packed->size * sizeof(uint32_t);
     VkPhysicalDeviceProperties props = { 0 };
-    vkGetPhysicalDeviceProperties(g_vupdt_renderer_ref->vulkan.core.general.gpu, &props);
+    vkGetPhysicalDeviceProperties(RawRendererRef()->vulkan.core.general.gpu, &props);
     if (bytes > props.limits.maxStorageBufferRange) {
         logerror("Textures need %zu MB of GPU memory, but this GPU can bind at most %u MB in one buffer - textures are disabled until some are removed or downsized",
             bytes >> 20, props.limits.maxStorageBufferRange >> 20);
@@ -116,74 +114,74 @@ void VUPDT_Textures(VulkanDataBuffer* textures) {
 
 void VUPDT_Simulation(VulkanFluidSimulation* vfs) {
     float temp[8] = { 0 };
-    size_t ss = SimSize(g_vupdt_renderer_ref->geometry.fluid);
+    size_t ss = SimSize(RawRendererRef()->geometry.fluid);
     VUTIL_UploadImage3D(
         &(vfs->density.image),
-        ss > 8 ? g_vupdt_renderer_ref->geometry.fluid.density : temp,
-        g_vupdt_renderer_ref->geometry.fluid.width + 2,
-        g_vupdt_renderer_ref->geometry.fluid.height + 2,
-        g_vupdt_renderer_ref->geometry.fluid.length + 2,
+        ss > 8 ? RawRendererRef()->geometry.fluid.density : temp,
+        RawRendererRef()->geometry.fluid.width + 2,
+        RawRendererRef()->geometry.fluid.height + 2,
+        RawRendererRef()->geometry.fluid.length + 2,
         VK_FORMAT_R32_SFLOAT);
 }
 
 void VUPDT_Transforms(VulkanDataBuffer* transforms) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.meshes.data, sizeof(MeshDescriptor), g_vupdt_renderer_ref->geometry.meshes.size,
-        g_vupdt_renderer_ref->geometry.meshes.maxsize, transforms->buffer, TRANSFER_ACQUIRE_TRANSFORMS);
+    UploadSceneList(RawRendererRef()->geometry.meshes.data, sizeof(MeshDescriptor), RawRendererRef()->geometry.meshes.size,
+        RawRendererRef()->geometry.meshes.maxsize, transforms->buffer, TRANSFER_ACQUIRE_TRANSFORMS);
 }
 
 void VUPDT_Skins(VulkanDataBuffer* skins) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.skins.data, sizeof(VertexSkin), g_vupdt_renderer_ref->geometry.skins.size,
-        g_vupdt_renderer_ref->geometry.skins.maxsize, skins->buffer, TRANSFER_ACQUIRE_SKINS);
+    UploadSceneList(RawRendererRef()->geometry.skins.data, sizeof(VertexSkin), RawRendererRef()->geometry.skins.size,
+        RawRendererRef()->geometry.skins.maxsize, skins->buffer, TRANSFER_ACQUIRE_SKINS);
 }
 
 void VUPDT_Poses(VulkanDataBuffer* poses) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.poses.data, sizeof(mat4), g_vupdt_renderer_ref->geometry.poses.size,
-        g_vupdt_renderer_ref->geometry.poses.maxsize, poses->buffer, TRANSFER_ACQUIRE_POSES);
+    UploadSceneList(RawRendererRef()->geometry.poses.data, sizeof(mat4), RawRendererRef()->geometry.poses.size,
+        RawRendererRef()->geometry.poses.maxsize, poses->buffer, TRANSFER_ACQUIRE_POSES);
 }
 
 void VUPDT_Lights(VulkanDataBuffer* lights) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.lights.data, sizeof(SceneLight), g_vupdt_renderer_ref->geometry.lights.size,
-        g_vupdt_renderer_ref->geometry.lights.maxsize, lights->buffer, TRANSFER_ACQUIRE_LIGHTS);
+    UploadSceneList(RawRendererRef()->geometry.lights.data, sizeof(SceneLight), RawRendererRef()->geometry.lights.size,
+        RawRendererRef()->geometry.lights.maxsize, lights->buffer, TRANSFER_ACQUIRE_LIGHTS);
 }
 
 void VUPDT_Normals(VulkanTransformables* normals) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.normals.data, sizeof(vec4), g_vupdt_renderer_ref->geometry.normals.size,
-        g_vupdt_renderer_ref->geometry.normals.maxsize, normals->original.buffer, TRANSFER_ACQUIRE_NORMALS);
+    UploadSceneList(RawRendererRef()->geometry.normals.data, sizeof(vec4), RawRendererRef()->geometry.normals.size,
+        RawRendererRef()->geometry.normals.maxsize, normals->original.buffer, TRANSFER_ACQUIRE_NORMALS);
 }
 
 void VUPDT_UVs(VulkanDataBuffer* uvs) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.uvs.data, sizeof(vec2), g_vupdt_renderer_ref->geometry.uvs.size,
-        g_vupdt_renderer_ref->geometry.uvs.maxsize, uvs->buffer, TRANSFER_ACQUIRE_UVS);
+    UploadSceneList(RawRendererRef()->geometry.uvs.data, sizeof(vec2), RawRendererRef()->geometry.uvs.size,
+        RawRendererRef()->geometry.uvs.maxsize, uvs->buffer, TRANSFER_ACQUIRE_UVS);
 }
 
 void VUPDT_Vertices(VulkanTransformables* vertices) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.vertices.data, sizeof(vec4), g_vupdt_renderer_ref->geometry.vertices.size,
-        g_vupdt_renderer_ref->geometry.vertices.maxsize, vertices->original.buffer, TRANSFER_ACQUIRE_VERTICES);
+    UploadSceneList(RawRendererRef()->geometry.vertices.data, sizeof(vec4), RawRendererRef()->geometry.vertices.size,
+        RawRendererRef()->geometry.vertices.maxsize, vertices->original.buffer, TRANSFER_ACQUIRE_VERTICES);
 }
 
 void VUPDT_Triangles(VulkanDataBuffer* triangles) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.triangles.data, sizeof(Triangle), g_vupdt_renderer_ref->geometry.triangles.size,
-        g_vupdt_renderer_ref->geometry.triangles.maxsize, triangles->buffer, TRANSFER_ACQUIRE_TRIANGLES);
+    UploadSceneList(RawRendererRef()->geometry.triangles.data, sizeof(Triangle), RawRendererRef()->geometry.triangles.size,
+        RawRendererRef()->geometry.triangles.maxsize, triangles->buffer, TRANSFER_ACQUIRE_TRIANGLES);
 }
 
 void VUPDT_Splats(VulkanSplats* splats) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.splats.data, sizeof(GaussianSplat), g_vupdt_renderer_ref->geometry.splats.size,
-        g_vupdt_renderer_ref->geometry.splats.maxsize, splats->original.buffer, TRANSFER_ACQUIRE_SPLATS);
+    UploadSceneList(RawRendererRef()->geometry.splats.data, sizeof(GaussianSplat), RawRendererRef()->geometry.splats.size,
+        RawRendererRef()->geometry.splats.maxsize, splats->original.buffer, TRANSFER_ACQUIRE_SPLATS);
 }
 
 void VUPDT_Emissives(VulkanDataBuffer* emissives) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.emissives.data, sizeof(TriangleID), g_vupdt_renderer_ref->geometry.emissives.size,
-        g_vupdt_renderer_ref->geometry.emissives.maxsize, emissives->buffer, TRANSFER_ACQUIRE_EMISSIVES);
+    UploadSceneList(RawRendererRef()->geometry.emissives.data, sizeof(TriangleID), RawRendererRef()->geometry.emissives.size,
+        RawRendererRef()->geometry.emissives.maxsize, emissives->buffer, TRANSFER_ACQUIRE_EMISSIVES);
 }
 
 void VUPDT_Aliases(VulkanDataBuffer* aliases) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.aliases.data, sizeof(EmissionAlias), g_vupdt_renderer_ref->geometry.aliases.size,
-        g_vupdt_renderer_ref->geometry.aliases.maxsize, aliases->buffer, TRANSFER_ACQUIRE_ALIASES);
+    UploadSceneList(RawRendererRef()->geometry.aliases.data, sizeof(EmissionAlias), RawRendererRef()->geometry.aliases.size,
+        RawRendererRef()->geometry.aliases.maxsize, aliases->buffer, TRANSFER_ACQUIRE_ALIASES);
 }
 
 void VUPDT_Materials(VulkanDataBuffer* materials) {
-    UploadSceneList(g_vupdt_renderer_ref->geometry.materials.data, sizeof(SurfaceMaterial), g_vupdt_renderer_ref->geometry.materials.size,
-        g_vupdt_renderer_ref->geometry.materials.maxsize, materials->buffer, TRANSFER_ACQUIRE_MATERIALS);
+    UploadSceneList(RawRendererRef()->geometry.materials.data, sizeof(SurfaceMaterial), RawRendererRef()->geometry.materials.size,
+        RawRendererRef()->geometry.materials.maxsize, materials->buffer, TRANSFER_ACQUIRE_MATERIALS);
 }
 
 void VUPDT_RecordCommand(VkCommandBuffer command) {
@@ -193,13 +191,13 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
     EZ_ASSERT(result == VK_SUCCESS, "Failed to begin recording command buffer!");
 
     // ownership aquisition
-    VulkanFamilyGroup families = VUTIL_FindQueueFamilies(g_vupdt_renderer_ref->vulkan.core.general.gpu);
-    if (g_vupdt_renderer_ref->vulkan.core.transfer.pending) {
+    VulkanFamilyGroup families = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
+    if (RawRendererRef()->vulkan.core.transfer.pending) {
         if (families.transfer.value != families.graphics.value) {
             VkBufferMemoryBarrier barriers[12] = { 0 };
             uint32_t count = 0;
             #define MAYBE_ACQUIRE(flag, buf) \
-                if (g_vupdt_renderer_ref->vulkan.core.transfer.pending & (flag)) { \
+                if (RawRendererRef()->vulkan.core.transfer.pending & (flag)) { \
                     barriers[count++] = (VkBufferMemoryBarrier){ \
                         .sType               = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER, \
                         .srcAccessMask       = 0, \
@@ -210,28 +208,28 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
                         .size                = VK_WHOLE_SIZE \
                     }; \
                 }
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_VERTICES, g_vupdt_renderer_ref->vulkan.core.geometry.vertices.original.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_MATERIALS, g_vupdt_renderer_ref->vulkan.core.geometry.materials.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_LIGHTS, g_vupdt_renderer_ref->vulkan.core.geometry.lights.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_EMISSIVES, g_vupdt_renderer_ref->vulkan.core.geometry.emissives.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_ALIASES, g_vupdt_renderer_ref->vulkan.core.geometry.aliases.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_TRIANGLES, g_vupdt_renderer_ref->vulkan.core.geometry.triangles.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_SPLATS, g_vupdt_renderer_ref->vulkan.core.geometry.splats.original.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_NORMALS, g_vupdt_renderer_ref->vulkan.core.geometry.normals.original.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_TRANSFORMS, g_vupdt_renderer_ref->vulkan.core.geometry.transforms.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_POSES, g_vupdt_renderer_ref->vulkan.core.geometry.poses.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_SKINS, g_vupdt_renderer_ref->vulkan.core.geometry.skins.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_UVS, g_vupdt_renderer_ref->vulkan.core.geometry.uvs.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_VERTICES, RawRendererRef()->vulkan.core.geometry.vertices.original.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_MATERIALS, RawRendererRef()->vulkan.core.geometry.materials.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_LIGHTS, RawRendererRef()->vulkan.core.geometry.lights.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_EMISSIVES, RawRendererRef()->vulkan.core.geometry.emissives.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_ALIASES, RawRendererRef()->vulkan.core.geometry.aliases.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_TRIANGLES, RawRendererRef()->vulkan.core.geometry.triangles.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_SPLATS, RawRendererRef()->vulkan.core.geometry.splats.original.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_NORMALS, RawRendererRef()->vulkan.core.geometry.normals.original.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_TRANSFORMS, RawRendererRef()->vulkan.core.geometry.transforms.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_POSES, RawRendererRef()->vulkan.core.geometry.poses.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_SKINS, RawRendererRef()->vulkan.core.geometry.skins.buffer)
+            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_UVS, RawRendererRef()->vulkan.core.geometry.uvs.buffer)
             #undef MAYBE_ACQUIRE
             if (count > 0) vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, count, barriers, 0, NULL);
         }
-        g_vupdt_renderer_ref->vulkan.core.transfer.pending = 0;
+        RawRendererRef()->vulkan.core.transfer.pending = 0;
     }
 
     // bvh configuration
     BOOL queue_update_splats_bvh = FALSE;
-    if (g_vupdt_renderer_ref->geometry.changes.update_bvh) {
-        g_vupdt_renderer_ref->geometry.changes.update_bvh--;
+    if (RawRendererRef()->geometry.changes.update_bvh) {
+        RawRendererRef()->geometry.changes.update_bvh--;
         RendererCamera()->config.flags |= BVH_PIPELINE_FLAGS;
         queue_update_splats_bvh = TRUE;
     } else {
@@ -244,7 +242,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         VulkanPushConstants pc = { elements, radix_bits, !queue_update_splats_bvh, 0 }; \
         vkCmdPushConstants( \
             command, \
-            g_vupdt_renderer_ref->vulkan.core.context.pipeline.layout[i], \
+            RawRendererRef()->vulkan.core.context.pipeline.layout[i], \
             VK_SHADER_STAGE_COMPUTE_BIT, \
             0, sizeof(VulkanPushConstants), &pc);}
     PipelineFlags pflags = RendererCamera()->config.flags;
@@ -252,32 +250,32 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         pflags |= (PATHTRACE_SHADER_FLAG | TONEMAP_SHADER_FLAG);
         pflags &= ~OVERLAY_SHADER_FLAG;
     }
-    size_t nativeshaders = g_vupdt_renderer_ref->vulkan.core.shaders.size - g_vupdt_renderer_ref->externals.size;
-    for (size_t i = 0; i < g_vupdt_renderer_ref->vulkan.core.shaders.size; i++) {
+    size_t nativeshaders = RawRendererRef()->vulkan.core.shaders.size - RawRendererRef()->externals.size;
+    for (size_t i = 0; i < RawRendererRef()->vulkan.core.shaders.size; i++) {
         if (i < nativeshaders && !(pflags & (1u << i))) continue;
 
         if (i < nativeshaders && ((1u << i) & DENOISE_SHADER_FLAG)) {
             if (!DenoiseActive()) continue;
             uint32_t passes = DenoisePasses();
-            uint32_t pixels = (uint32_t)g_vupdt_renderer_ref->dimensions.x * (uint32_t)g_vupdt_renderer_ref->dimensions.y;
+            uint32_t pixels = (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y;
             vkCmdBindPipeline(
                 command,
                 VK_PIPELINE_BIND_POINT_COMPUTE,
-                g_vupdt_renderer_ref->vulkan.core.context.pipeline.pipeline[i]);
+                RawRendererRef()->vulkan.core.context.pipeline.pipeline[i]);
             vkCmdBindDescriptorSets(
                 command,
                 VK_PIPELINE_BIND_POINT_COMPUTE,
-                g_vupdt_renderer_ref->vulkan.core.context.pipeline.layout[i],
+                RawRendererRef()->vulkan.core.context.pipeline.layout[i],
                 0,
                 1,
-                &(g_vupdt_renderer_ref->vulkan.core.context.renderdata.descriptors[i].sets[g_vupdt_renderer_ref->swapchain.index]),
+                &(RawRendererRef()->vulkan.core.context.renderdata.descriptors[i].sets[RawRendererRef()->swapchain.index]),
                 0,
                 NULL);
             for (uint32_t pass = 0; pass < passes; pass++) {
                 VulkanPushConstants pc = { pass, passes, 0, 0 };
                 vkCmdPushConstants(
                     command,
-                    g_vupdt_renderer_ref->vulkan.core.context.pipeline.layout[i],
+                    RawRendererRef()->vulkan.core.context.pipeline.layout[i],
                     VK_SHADER_STAGE_COMPUTE_BIT,
                     0, sizeof(VulkanPushConstants), &pc);
                 vkCmdDispatch(command, ceil(pixels / ((float)INVOCATION_GROUP_SIZE)), 1, 1);
@@ -286,20 +284,20 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
             continue;
         }
 
-        uint32_t invocations = (uint32_t)g_vupdt_renderer_ref->dimensions.x * (uint32_t)g_vupdt_renderer_ref->dimensions.y;
-        uint32_t bvh_elements_size = !queue_update_splats_bvh ? g_vupdt_renderer_ref->geometry.splats.size : g_vupdt_renderer_ref->geometry.triangles.size;
-        if (i >= nativeshaders) invocations = g_vupdt_renderer_ref->externals.data[i - nativeshaders].invocations;
+        uint32_t invocations = (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y;
+        uint32_t bvh_elements_size = !queue_update_splats_bvh ? RawRendererRef()->geometry.splats.size : RawRendererRef()->geometry.triangles.size;
+        if (i >= nativeshaders) invocations = RawRendererRef()->externals.data[i - nativeshaders].invocations;
 
         if ((1u << i) & VERTEX_SHADER_FLAG) {
-            uint32_t nverts = (uint32_t)g_vupdt_renderer_ref->geometry.vertices.size;
-            BOOL triangle_pass = g_vupdt_renderer_ref->geometry.normals.size > 0 || queue_update_splats_bvh;
-            uint32_t ntris = triangle_pass ? (uint32_t)g_vupdt_renderer_ref->geometry.triangles.size : 0;
-            uint32_t nsplats = queue_update_splats_bvh ? (uint32_t)g_vupdt_renderer_ref->geometry.splats.size : 0;
+            uint32_t nverts = (uint32_t)RawRendererRef()->geometry.vertices.size;
+            BOOL triangle_pass = RawRendererRef()->geometry.normals.size > 0 || queue_update_splats_bvh;
+            uint32_t ntris = triangle_pass ? (uint32_t)RawRendererRef()->geometry.triangles.size : 0;
+            uint32_t nsplats = queue_update_splats_bvh ? (uint32_t)RawRendererRef()->geometry.splats.size : 0;
             invocations = ntris > nverts ? (ntris > nsplats ? ntris : nsplats) : (nverts > nsplats ? nverts : nsplats);
-            VulkanPushConstants pc = { (uint32_t)g_vupdt_renderer_ref->geometry.meshes.size, nverts, nsplats, ntris };
+            VulkanPushConstants pc = { (uint32_t)RawRendererRef()->geometry.meshes.size, nverts, nsplats, ntris };
             vkCmdPushConstants(
                 command,
-                g_vupdt_renderer_ref->vulkan.core.context.pipeline.layout[i],
+                RawRendererRef()->vulkan.core.context.pipeline.layout[i],
                 VK_SHADER_STAGE_COMPUTE_BIT,
                 0, sizeof(VulkanPushConstants), &pc);
         }
@@ -323,14 +321,14 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         vkCmdBindPipeline(
             command,
             VK_PIPELINE_BIND_POINT_COMPUTE,
-            g_vupdt_renderer_ref->vulkan.core.context.pipeline.pipeline[i]);
+            RawRendererRef()->vulkan.core.context.pipeline.pipeline[i]);
         vkCmdBindDescriptorSets(
             command,
             VK_PIPELINE_BIND_POINT_COMPUTE,
-            g_vupdt_renderer_ref->vulkan.core.context.pipeline.layout[i],
+            RawRendererRef()->vulkan.core.context.pipeline.layout[i],
             0,
             1,
-            &(g_vupdt_renderer_ref->vulkan.core.context.renderdata.descriptors[i].sets[g_vupdt_renderer_ref->swapchain.index]),
+            &(RawRendererRef()->vulkan.core.context.renderdata.descriptors[i].sets[RawRendererRef()->swapchain.index]),
             0,
             NULL);
         vkCmdDispatch(command, ceil((invocations) / ((float)INVOCATION_GROUP_SIZE)), 1, 1);
@@ -358,7 +356,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         imgBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
         imgBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         imgBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        imgBarrier.image = g_vupdt_renderer_ref->vulkan.core.context.targets[g_vupdt_renderer_ref->swapchain.index].image;
+        imgBarrier.image = RawRendererRef()->vulkan.core.context.targets[RawRendererRef()->swapchain.index].image;
         imgBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         imgBarrier.subresourceRange.baseMipLevel = 0;
         imgBarrier.subresourceRange.levelCount = 1;
@@ -378,11 +376,11 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         region.imageSubresource.baseArrayLayer = 0;
         region.imageSubresource.layerCount = 1;
         region.imageOffset = (VkOffset3D){ 0, 0, 0 };
-        region.imageExtent = (VkExtent3D){ g_vupdt_renderer_ref->dimensions.x, g_vupdt_renderer_ref->dimensions.y, 1 };
+        region.imageExtent = (VkExtent3D){ RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, 1 };
         vkCmdCopyImageToBuffer(
             command,
-            g_vupdt_renderer_ref->vulkan.core.context.targets[g_vupdt_renderer_ref->swapchain.index].image,
-            VK_IMAGE_LAYOUT_GENERAL, g_vupdt_renderer_ref->vulkan.core.bridge[g_vupdt_renderer_ref->swapchain.index].buffer, 1, &region);
+            RawRendererRef()->vulkan.core.context.targets[RawRendererRef()->swapchain.index].image,
+            VK_IMAGE_LAYOUT_GENERAL, RawRendererRef()->vulkan.core.bridge[RawRendererRef()->swapchain.index].buffer, 1, &region);
     }
 
     // Copy overlay ssbo back over
@@ -393,7 +391,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         bufferBarrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
         bufferBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         bufferBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        bufferBarrier.buffer = g_vupdt_renderer_ref->vulkan.core.context.renderdata.overlay_ssbos[g_vupdt_renderer_ref->swapchain.index].buffer;
+        bufferBarrier.buffer = RawRendererRef()->vulkan.core.context.renderdata.overlay_ssbos[RawRendererRef()->swapchain.index].buffer;
         bufferBarrier.offset = 0;
         bufferBarrier.size = sizeof(OverlaySSBO);
         vkCmdPipelineBarrier(
@@ -407,8 +405,8 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         copyRegion.size = sizeof(OverlaySSBO);
         vkCmdCopyBuffer(
             command,
-            g_vupdt_renderer_ref->vulkan.core.context.renderdata.overlay_ssbos[g_vupdt_renderer_ref->swapchain.index].buffer,
-            g_vupdt_renderer_ref->vulkan.core.context.renderdata.overlay_bridge[g_vupdt_renderer_ref->swapchain.index].buffer, 1, &copyRegion);
+            RawRendererRef()->vulkan.core.context.renderdata.overlay_ssbos[RawRendererRef()->swapchain.index].buffer,
+            RawRendererRef()->vulkan.core.context.renderdata.overlay_bridge[RawRendererRef()->swapchain.index].buffer, 1, &copyRegion);
     }
 
     // End command
@@ -420,10 +418,10 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
 }
 
 void VUPDT_DescriptorSets(VulkanDescriptors* descriptors) {
-    size_t num_shaders = g_vupdt_renderer_ref->vulkan.core.shaders.size;
-    size_t safe = (g_vupdt_renderer_ref->swapchain.index + 1) % CPUSWAP_LENGTH;
+    size_t num_shaders = RawRendererRef()->vulkan.core.shaders.size;
+    size_t safe = (RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH;
     for (size_t i = 0; i < num_shaders; i++) {
-        VulkanShader* shader = g_vupdt_renderer_ref->vulkan.core.shaders.data[i];
+        VulkanShader* shader = RawRendererRef()->vulkan.core.shaders.data[i];
         size_t vars = shader->variables[0].size;
         VkDescriptorBufferInfo* bufferInfos = EZ_ALLOC(vars, sizeof(VkDescriptorBufferInfo));
         VkDescriptorImageInfo* imageInfos = EZ_ALLOC(vars, sizeof(VkDescriptorImageInfo));
@@ -456,7 +454,7 @@ void VUPDT_DescriptorSets(VulkanDescriptors* descriptors) {
                 descriptorWrites[k].pBufferInfo = &(bufferInfos[k]);
             }
         }
-        vkUpdateDescriptorSets(g_vupdt_renderer_ref->vulkan.core.general.interface, vars, descriptorWrites, 0, NULL);
+        vkUpdateDescriptorSets(RawRendererRef()->vulkan.core.general.interface, vars, descriptorWrites, 0, NULL);
         EZ_FREE(bufferInfos);
         EZ_FREE(imageInfos);
         EZ_FREE(descriptorWrites);
@@ -466,14 +464,14 @@ void VUPDT_DescriptorSets(VulkanDescriptors* descriptors) {
 void VUPDT_DescriptorSetsAll(VulkanDescriptors* descriptors) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUPDT_DescriptorSets(descriptors);
-        g_vupdt_renderer_ref->swapchain.index = (g_vupdt_renderer_ref->swapchain.index + 1) % CPUSWAP_LENGTH;
+        RawRendererRef()->swapchain.index = (RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH;
     }
 }
 
 void VUPDT_UniformBuffers(UBOArray* ubos) {
 	// relative mouse coords
     Rectangle viewport_rec = GetViewportRec();
-    Vector2 renderer_dimensions = g_vupdt_renderer_ref->dimensions;
+    Vector2 renderer_dimensions = RawRendererRef()->dimensions;
     uint32_t mx = (uint32_t)-1;
     uint32_t my = (uint32_t)-1;
     Vector2 mouse = GetMousePosition();
@@ -515,11 +513,11 @@ void VUPDT_UniformBuffers(UBOArray* ubos) {
     old_flags = RendererCamera()->config.flags;
     BOOL cam_reset = reset_count != 0;
     if (reset_count > 0) reset_count--;
-    if (cam_reset) g_vupdt_renderer_ref->stats.accumulation = 0;
+    if (cam_reset) RawRendererRef()->stats.accumulation = 0;
 
     // exact sample count of the image this frame accumulates into, which the variance estimate depends on
-    VarianceStats* vstats = g_vupdt_renderer_ref->stats.variance;
-    size_t frame = g_vupdt_renderer_ref->swapchain.index;
+    VarianceStats* vstats = RawRendererRef()->stats.variance;
+    size_t frame = RawRendererRef()->swapchain.index;
     if (cam_reset)
         for (size_t i = 0; i < CPUSWAP_LENGTH; i++) vstats[i].samples = 0;
     if ((RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG) || PathTraceDebug(debug))
@@ -539,16 +537,16 @@ void VUPDT_UniformBuffers(UBOArray* ubos) {
         glm_vec3_normalize(ubo.look);
         CameraUVW(camera, ubo.u, ubo.v, ubo.w);
         ubo.fov = glm_rad(camera.fov);
-        ubo.width = g_vupdt_renderer_ref->dimensions.x;
-        ubo.height = g_vupdt_renderer_ref->dimensions.y;
-        ubo.triangles = g_vupdt_renderer_ref->geometry.triangles.size;
-        ubo.splats = g_vupdt_renderer_ref->geometry.splats.size;
-        ubo.viewport[0] = RequestingIgnoreScissor() ? ubo.width : g_vupdt_renderer_ref->viewport.x;
-        ubo.viewport[1] = RequestingIgnoreScissor() ? ubo.height : g_vupdt_renderer_ref->viewport.y;
-        ubo.emissives = g_vupdt_renderer_ref->geometry.emissives.size;
+        ubo.width = RawRendererRef()->dimensions.x;
+        ubo.height = RawRendererRef()->dimensions.y;
+        ubo.triangles = RawRendererRef()->geometry.triangles.size;
+        ubo.splats = RawRendererRef()->geometry.splats.size;
+        ubo.viewport[0] = RequestingIgnoreScissor() ? ubo.width : RawRendererRef()->viewport.x;
+        ubo.viewport[1] = RequestingIgnoreScissor() ? ubo.height : RawRendererRef()->viewport.y;
+        ubo.emissives = RawRendererRef()->geometry.emissives.size;
         ubo.frametime = RenderFrameTime();
         ubo.seed = rand();
-        ubo.lights = g_vupdt_renderer_ref->geometry.lights.size;
+        ubo.lights = RawRendererRef()->geometry.lights.size;
         ubo.grid = (uint32_t)RendererCamera()->config.grid;
         ubo.reset = cam_reset;
         ubo.samples = (uint32_t)vstats[frame].submitted;
@@ -580,8 +578,8 @@ void VUPDT_UniformBuffers(UBOArray* ubos) {
         ubo.splatocclusion = (uint32_t)RendererCamera()->config.splatocclusion;
         ubo.sssplats = (uint32_t)RendererCamera()->config.gsssenabled;
         ubo.sssexitlight = (uint32_t)RendererCamera()->config.exitsss;
-        ubo.meshes = (uint32_t)g_vupdt_renderer_ref->geometry.meshes.size;
-        memcpy(ubos->mapped[g_vupdt_renderer_ref->swapchain.index], &ubo, sizeof(UniformBufferObject));
+        ubo.meshes = (uint32_t)RawRendererRef()->geometry.meshes.size;
+        memcpy(ubos->mapped[RawRendererRef()->swapchain.index], &ubo, sizeof(UniformBufferObject));
     }
 
     // overlay uniform buffer
@@ -589,16 +587,16 @@ void VUPDT_UniformBuffers(UBOArray* ubos) {
         OverlayUniformBufferObject ubo = { 0 };
         ubo.mouse_x = mx;
         ubo.mouse_y = my;
-		ubo.image_width = g_vupdt_renderer_ref->dimensions.x;
-		ubo.image_height = g_vupdt_renderer_ref->dimensions.y;
+		ubo.image_width = RawRendererRef()->dimensions.x;
+		ubo.image_height = RawRendererRef()->dimensions.y;
         ubo.single_selected_tid = GetSelectedTriangle();
         ubo.single_selected_vid = GetSelectedVertex();
         ubo.divisor = RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG ? CPUSWAP_LENGTH : 1;
         ubo.mode = GetOverlayMode();
         ubo.wireframe = (uint32_t)RendererCamera()->config.wireframe;
-        ubo.light_base = (uint32_t)(g_vupdt_renderer_ref->geometry.triangles.size + g_vupdt_renderer_ref->geometry.splats.size);
-        ubo.light_count = (uint32_t)g_vupdt_renderer_ref->geometry.lights.size;
-        ubo.single_selected_lid = GetSelectedLight() < g_vupdt_renderer_ref->geometry.lights.size ? GetSelectedLight() : (uint32_t)-1;
+        ubo.light_base = (uint32_t)(RawRendererRef()->geometry.triangles.size + RawRendererRef()->geometry.splats.size);
+        ubo.light_count = (uint32_t)RawRendererRef()->geometry.lights.size;
+        ubo.single_selected_lid = GetSelectedLight() < RawRendererRef()->geometry.lights.size ? GetSelectedLight() : (uint32_t)-1;
         ubo.camera_base = ubo.light_base + ubo.light_count;
         ubo.primary_cid = (uint32_t)PrimaryCameraID();
         size_t selected_camera = GetSelectedCamera();
@@ -655,32 +653,27 @@ void VUPDT_UniformBuffers(UBOArray* ubos) {
         }
         ubo.weight_bone = (uint32_t)-1;
         RigWeightOverlay(&ubo.weight_bone, &ubo.weight_tstart, &ubo.weight_tend, &ubo.weight_vstart, &ubo.weight_skinstart);
-        memcpy(ubos->overlay_mapped[g_vupdt_renderer_ref->swapchain.index], &ubo, sizeof(OverlayUniformBufferObject));
+        memcpy(ubos->overlay_mapped[RawRendererRef()->swapchain.index], &ubo, sizeof(OverlayUniformBufferObject));
     }
 
     // geometry uniform buffer
     {
         GeometryUniformBufferObject ubo = { 0 };
-        glm_vec3_copy(g_vupdt_renderer_ref->geometry.bounds.min, ubo.minBB);
-        glm_vec3_copy(g_vupdt_renderer_ref->geometry.bounds.max, ubo.maxBB);
-        memcpy(ubos->geometry_mapped[g_vupdt_renderer_ref->swapchain.index], &ubo, sizeof(GeometryUniformBufferObject));
+        glm_vec3_copy(RawRendererRef()->geometry.bounds.min, ubo.minBB);
+        glm_vec3_copy(RawRendererRef()->geometry.bounds.max, ubo.maxBB);
+        memcpy(ubos->geometry_mapped[RawRendererRef()->swapchain.index], &ubo, sizeof(GeometryUniformBufferObject));
     }
 
     // simulation uniform buffer
     {
         SimulationUniformBufferObject ubo = { 0 };
-        ubo.minBB[0] = -(float)(g_vupdt_renderer_ref->geometry.fluid.width) * 0.5f;
-        ubo.minBB[1] = -(float)(g_vupdt_renderer_ref->geometry.fluid.height) * 0.5f;
-        ubo.minBB[2] = -(float)(g_vupdt_renderer_ref->geometry.fluid.length) * 0.5f;
-        ubo.maxBB[0] = (float)(g_vupdt_renderer_ref->geometry.fluid.width) * 0.5f;
-        ubo.maxBB[1] = (float)(g_vupdt_renderer_ref->geometry.fluid.height) * 0.5f;
-        ubo.maxBB[2] = (float)(g_vupdt_renderer_ref->geometry.fluid.length) * 0.5f;
-        ubo.style = g_vupdt_renderer_ref->geometry.fluid.style;
-        memcpy(ubos->simulation_mapped[g_vupdt_renderer_ref->swapchain.index], &ubo, sizeof(SimulationUniformBufferObject));
+        ubo.minBB[0] = -(float)(RawRendererRef()->geometry.fluid.width) * 0.5f;
+        ubo.minBB[1] = -(float)(RawRendererRef()->geometry.fluid.height) * 0.5f;
+        ubo.minBB[2] = -(float)(RawRendererRef()->geometry.fluid.length) * 0.5f;
+        ubo.maxBB[0] = (float)(RawRendererRef()->geometry.fluid.width) * 0.5f;
+        ubo.maxBB[1] = (float)(RawRendererRef()->geometry.fluid.height) * 0.5f;
+        ubo.maxBB[2] = (float)(RawRendererRef()->geometry.fluid.length) * 0.5f;
+        ubo.style = RawRendererRef()->geometry.fluid.style;
+        memcpy(ubos->simulation_mapped[RawRendererRef()->swapchain.index], &ubo, sizeof(SimulationUniformBufferObject));
     }
 }
-
-void VUPDT_SetVulkanUpdateContext(Renderer* renderer) {
-	g_vupdt_renderer_ref = renderer;
-}
-
