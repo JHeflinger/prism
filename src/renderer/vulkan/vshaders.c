@@ -30,14 +30,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceBuffers("OverlayUniformBufferObject")[i].buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					FALSE,
-					(void*)1
-				}, 0.0f,
-				sizeof(OverlayUniformBufferObject)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "UniformBufferObject") == 0) {
 		return (VulkanBoundVariable) {
@@ -45,14 +38,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceBuffers("UniformBufferObject")[i].buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					FALSE,
-					(void*)1
-				}, 0.0f,
-				sizeof(UniformBufferObject)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "GeometryUniformBufferObject") == 0) {
 		return (VulkanBoundVariable) {
@@ -60,14 +46,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceBuffers("GeometryUniformBufferObject")[i].buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					FALSE,
-					(void*)1
-				}, 0.0f,
-				sizeof(GeometryUniformBufferObject)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "SimulationUniformBufferObject") == 0) {
 		return (VulkanBoundVariable) {
@@ -75,14 +54,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceBuffers("SimulationUniformBufferObject")[i].buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					FALSE,
-					(void*)1
-				}, 0.0f,
-				sizeof(SimulationUniformBufferObject)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "densityImage") == 0) {
 		return (VulkanBoundVariable) {
@@ -90,8 +62,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.fluid.density)
-			},
-			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
+			},usage
 		};
 	} else if (strcmp(name, "RayGeneratorSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -99,14 +70,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.context.renderdata.ssbos[i].buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->pixels)
-				}, 0.0f,
-				sizeof(RayGenerator)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "hdrImage") == 0) {
 		return (VulkanBoundVariable) {
@@ -114,8 +78,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceImages("hdrImage")[i].view)
-			},
-			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
+			}, usage
 		};
 	} else if (strcmp(name, "gbufferImage") == 0) {
 		return (VulkanBoundVariable) {
@@ -123,8 +86,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceImages("gbufferImage")[i].view)
-			},
-			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
+			},usage
 		};
 	} else if (strcmp(name, "denoiseImageA") == 0) {
 		return (VulkanBoundVariable) {
@@ -132,8 +94,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceImages("denoiseImageA")[i].view)
-			},
-			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
+			},usage
 		};
 	} else if (strcmp(name, "denoiseImageB") == 0) {
 		return (VulkanBoundVariable) {
@@ -141,8 +102,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceImages("denoiseImageB")[i].view)
-			},
-			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
+			},usage
 		};
 	} else if (strcmp(name, "outputImage") == 0) {
 		return (VulkanBoundVariable) {
@@ -150,8 +110,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(FindResourceImages("outputImage")[i].view)
-			},
-			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
+			}, usage
 		};
 	} else if (strcmp(name, "TriangleSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -159,14 +118,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.triangles.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.triangles.size)
-				}, 0.0f,
-				sizeof(Triangle)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "SplatSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -174,14 +126,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.splats.transformed.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.splats.size)
-				}, 0.0f,
-				sizeof(GaussianSplat)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "SplatSourceSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -189,14 +134,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.splats.original.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.splats.size)
-				}, 0.0f,
-				sizeof(GaussianSplat)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "EmissiveSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -204,14 +142,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.emissives.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.emissives.size)
-				}, 0.0f,
-				sizeof(TriangleID)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "EmissionAliasSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -219,14 +150,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.aliases.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.aliases.size)
-				}, 0.0f,
-				sizeof(EmissionAlias)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "MaterialSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -234,14 +158,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.materials.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.materials.size)
-				}, 0.0f,
-				sizeof(SurfaceMaterial)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "VertexSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -249,14 +166,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.vertices.original.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.vertices.size)
-				}, 0.0f,
-				sizeof(vec4)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "TransformedVertexSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -264,14 +174,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.vertices.transformed.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.vertices.size)
-				}, 0.0f,
-				sizeof(vec4)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "TransformsSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -279,14 +182,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.transforms.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.meshes.size)
-				}, 0.0f,
-				sizeof(MeshDescriptor)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "PoseSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -294,14 +190,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.poses.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.poses.size)
-				}, 0.0f,
-				sizeof(mat4)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "SkinSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -309,14 +198,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.skins.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.skins.size)
-				}, 0.0f,
-				sizeof(VertexSkin)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "WorkGroupOffsetSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -324,14 +206,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.workoffsets.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.mostprimitives)
-				}, INVOCATION_GROUP_SIZE,
-				sizeof(uint32_t) * 16
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "WorkGroupHistorySSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -339,14 +214,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.workhistory.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.mostprimitives)
-				}, INVOCATION_GROUP_SIZE,
-				sizeof(uint32_t) * 16
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "MortonSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -354,14 +222,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.mortons.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.mostprimitives)
-				}, 0.0f,
-				sizeof(uint32_t)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "IndexSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -369,14 +230,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.indices.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.mostprimitives)
-				}, 0.0f,
-				sizeof(uint32_t)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "MortonSwapSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -384,14 +238,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.mortonswap.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.mostprimitives)
-				}, 0.0f,
-				sizeof(uint32_t)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "IndexSwapSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -399,14 +246,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.indexswap.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.mostprimitives)
-				}, 0.0f,
-				sizeof(uint32_t)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "BoundingBoxSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -414,14 +254,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.boundingboxes.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.mostprimitives)
-				}, 0.0f,
-				sizeof(AxisAlignedBoundingBox)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "TriangleMeshSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -429,14 +262,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.meshlinks.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.mostprimitives)
-				}, 0.0f,
-				sizeof(uint32_t)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "BVHNodeSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -444,14 +270,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.nodes.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.maxprimitives)
-				}, 0.0f,
-				sizeof(BVHNode) * 2
-			}, usage
+			},usage
 		};
     } else if (strcmp(name, "FlatBVHNodeSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -459,14 +278,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.flatnodes.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-                    &(RawRendererRef()->geometry.maxprimitives)
-				}, 0.0f,
-				sizeof(FlatBVHNode) * 2
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "BucketBaseSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -474,14 +286,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.bvh.buckets.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					FALSE,
-					(void*)16
-				}, 0.0f,
-				sizeof(uint32_t)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "NormalSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -489,14 +294,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.normals.original.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.normals.size)
-				}, 0.0f,
-				sizeof(vec4)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "TransformedNormalSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -504,14 +302,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.normals.transformed.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.normals.size)
-				}, 0.0f,
-				sizeof(vec4)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "LightSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -519,14 +310,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.lights.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.lights.size)
-				}, 0.0f,
-				sizeof(SceneLight)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "SubsurfaceSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -534,14 +318,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.gsss.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.gsss.size)
-				}, 0.0f,
-				sizeof(uint32_t)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "UVSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -549,14 +326,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.uvs.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.uvs.size)
-				}, 0.0f,
-				sizeof(vec2)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "TextureSSBOIn") == 0) {
 		return (VulkanBoundVariable) {
@@ -564,14 +334,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.geometry.textures.buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					TRUE,
-					&(RawRendererRef()->geometry.textures.size)
-				}, 0.0f,
-				sizeof(uint32_t)
-			}, usage
+			},usage
 		};
 	} else if (strcmp(name, "OverlaySSBO") == 0) {
 		return (VulkanBoundVariable) {
@@ -579,14 +342,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			(SchrodingRef) {
 				TRUE,
 				&(RawRendererRef()->vulkan.core.context.renderdata.overlay_ssbos[i].buffer)
-			},
-			(SchrodingSize) {
-				(SchrodingRef) {
-					FALSE,
-					(void*)1
-				}, 0.0f,
-				sizeof(OverlaySSBO)
-			}, usage
+			},usage
 		};
 	}
 	logwarn("Unable to automatically identify source references of shader variable \"%s\"", name);

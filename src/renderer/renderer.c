@@ -295,9 +295,6 @@ void Render() {
                     VINIT_BVH(&(g_renderer.vulkan.core.geometry.bvh)); \
                 } \
             } else { \
-                if (g_renderer.geometry.changes.num_##sname != gsname) { \
-                    g_renderer.geometry.changes.num_##sname = gsname; \
-                } \
                 if (!is_transferring) { is_transferring = TRUE; VUTIL_BeginTransferCommands(); } \
                 VUPDT_##vname(&(g_renderer.vulkan.core.geometry.oname)); \
             } \
@@ -392,9 +389,6 @@ void Render() {
                 VCLEAN_Aliases(&(g_renderer.vulkan.core.geometry.aliases));
                 VINIT_Aliases(&(g_renderer.vulkan.core.geometry.aliases));
             } else {
-                if (g_renderer.geometry.changes.num_emissives != g_renderer.geometry.emissives.size) {
-                    g_renderer.geometry.changes.num_emissives = g_renderer.geometry.emissives.size;
-                }
                 if (!is_transferring) { is_transferring = TRUE; VUTIL_BeginTransferCommands(); }
                 VUPDT_Emissives(&(g_renderer.vulkan.core.geometry.emissives));
                 VUPDT_Aliases(&(g_renderer.vulkan.core.geometry.aliases));

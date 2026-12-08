@@ -219,19 +219,7 @@ typedef struct {
     size_t max_sim_size;
     size_t max_meshes;
     size_t max_skins;
-    size_t max_poses;
-    size_t num_normals; // TODO: do we even need these num trackings now?
-    size_t num_uvs;
-    size_t num_vertices;
-    size_t num_triangles;
-    size_t num_splats;
-    size_t num_emissives;
-    size_t num_materials;
-    size_t num_lights;
-    size_t num_sim_size;
-    size_t num_meshes;
-    size_t num_skins;
-    size_t num_poses;
+    size_t max_poses; // TODO: remove these by tracking the ssbos max size in the resources themselves
     BOOL update_normals;
     BOOL update_uvs;
     BOOL update_vertices;

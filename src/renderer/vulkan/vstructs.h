@@ -271,15 +271,8 @@ typedef struct {
 } SchrodingRef;
 
 typedef struct {
-	SchrodingRef count;
-    float reduction;
-	size_t size;
-} SchrodingSize; // TODO: thus we can also delete this shit
-
-typedef struct {
 	VulkanResourceType type;
 	SchrodingRef data;
-	SchrodingSize size; // TODO: i think we can delete this
     VariableUsageType usage;
 } VulkanBoundVariable;
 
