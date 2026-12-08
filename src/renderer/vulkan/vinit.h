@@ -45,8 +45,6 @@ BOOL VINIT_OverlayBridge(VulkanDataBuffer* bridges);
 
 BOOL VINIT_RenderContext(VulkanRenderContext* context);
 
-BOOL VINIT_BVH(VulkanBVH* bvh);
-
 BOOL VINIT_Simulation(VulkanFluidSimulation* vfs);
 
 BOOL VINIT_Normals(VulkanTransformables* normals);

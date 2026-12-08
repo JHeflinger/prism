@@ -17,18 +17,20 @@ BOOL VINIT_Resources() {
     RegisterStorageImage("denoiseImageA", RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, RGBASF16IMAGE);
     RegisterStorageImage("denoiseImageB", RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, RGBASF16IMAGE);
     RegisterReadingImage("outputImage", RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, RGBAUN8IMAGE);
-    RegisterWriteSingleSSBO("TransformsSSBOIn", RawRendererRef()->geometry.meshes.size);
-    RegisterWriteSingleSSBO("TriangleSSBOIn", RawRendererRef()->geometry.triangles.size);
-    //RegisterWriteSingleSSBO("SplatSSBOIn", RawRendererRef()->geometry.splats.size);
-    //RegisterWriteSingleSSBO("SplatSourceSSBOIn", RawRendererRef()->geometry.splats.size);
-    //RegisterWriteSingleSSBO("EmissiveSSBOIn", RawRendererRef()->geometry.emissives.size);
-    //RegisterWriteSingleSSBO("EmissionAliasSSBOIn", RawRendererRef()->geometry.emissives.size);
-    //RegisterWriteSingleSSBO("MaterialSSBOIn", RawRendererRef()->geometry.materials.size);
-    //RegisterWriteSingleSSBO("VertexSSBOIn", RawRendererRef()->geometry.vertices.size);
-    //RegisterWriteSingleSSBO("TransformedVertexSSBOIn", RawRendererRef()->geometry.vertices.size);
-    //RegisterWriteSingleSSBO("PoseSSBOIn", RawRendererRef()->geometry.poses.size);
-    //RegisterWriteSingleSSBO("SkinSSBOIn", RawRendererRef()->geometry.skins.size);
-    //RegisterWriteSingleSSBO("WorkGroupOffsetSSBOIn")
+    RegisterWriteSingleSSBO("TransformsSSBOIn", 0);
+    RegisterWriteSingleSSBO("TriangleSSBOIn", 0);
+    RegisterSingleSSBO("WorkGroupHistorySSBOIn", 0);
+    RegisterSingleSSBO("WorkGroupOffsetSSBOIn", 0);
+    RegisterSingleSSBO("MortonSSBOIn", 0);
+    RegisterSingleSSBO("IndexSSBOIn", 0);
+    RegisterSingleSSBO("MortonSwapSSBOIn", 0);
+    RegisterSingleSSBO("IndexSwapSSBOIn", 0);
+    RegisterSingleSSBO("BoundingBoxSSBOIn", 0);
+    RegisterSingleSSBO("BVHNodeSSBOIn", 0);
+    RegisterSingleSSBO("FlatBVHNodeSSBOIn", 0);
+    RegisterSingleSSBO("BucketBaseSSBOIn", 0);
+    RegisterSingleSSBO("TriangleMeshSSBOIn", 0);
+
     RegisterImageSampler3D("densityImage", 2, 2, 2);
     return TRUE;
 }
@@ -444,27 +446,6 @@ BOOL VINIT_RenderContext(VulkanRenderContext* context) {
     return TRUE;
 }
 
-BOOL VINIT_BVH(VulkanBVH* bvh) {
-    // combined triangles + splats size
-    size_t fullcount = RawRendererRef()->geometry.triangles.maxsize + RawRendererRef()->geometry.splats.maxsize;
-    size_t maxcount = RawRendererRef()->geometry.triangles.maxsize > RawRendererRef()->geometry.splats.maxsize ? RawRendererRef()->geometry.triangles.maxsize : RawRendererRef()->geometry.splats.maxsize;
-
-    size_t groups = (size_t)ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
-    VUTIL_CreateStorageBuffer(16 * sizeof(uint32_t) * groups, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->workhistory)); // workgroup history
-    VUTIL_CreateStorageBuffer(16 * sizeof(uint32_t) * groups, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->workoffsets)); // workgroup offsets
-    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->mortons));
-    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->indices));
-    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->mortonswap));
-    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->indexswap));
-    VUTIL_CreateStorageBuffer(sizeof(AxisAlignedBoundingBox) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->boundingboxes));
-    VUTIL_CreateStorageBuffer(sizeof(BVHNode) * fullcount * 2, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->nodes));
-    VUTIL_CreateStorageBuffer(sizeof(FlatBVHNode) * fullcount * 2, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->flatnodes));
-    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->buckets));
-    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * maxcount, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(bvh->meshlinks)); // triangle to mesh links
-
-    return TRUE;
-}
-
 BOOL VINIT_Simulation(VulkanFluidSimulation* vfs) {
     VUTIL_CreateImage3D(
         RawRendererRef()->geometry.fluid.width + 2,
@@ -668,7 +649,6 @@ BOOL VINIT_General(VulkanGeneral* general) {
 }
 
 BOOL VINIT_Geometry(VulkanGeometry* geometry) {
-    if (!VINIT_BVH(&(geometry->bvh))) return FALSE;
     if (!VINIT_Normals(&(geometry->normals))) return FALSE;
     if (!VINIT_Vertices(&(geometry->vertices))) return FALSE;
     if (!VINIT_UVs(&(geometry->uvs))) return FALSE;

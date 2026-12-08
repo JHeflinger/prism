@@ -205,7 +205,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.workoffsets.buffer)
+				&(FindResourceBuffers("WorkGroupOffsetSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "WorkGroupHistorySSBOIn") == 0) {
@@ -213,7 +213,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.workhistory.buffer)
+				&(FindResourceBuffers("WorkGroupHistorySSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "MortonSSBOIn") == 0) {
@@ -221,7 +221,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.mortons.buffer)
+				&(FindResourceBuffers("MortonSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "IndexSSBOIn") == 0) {
@@ -229,7 +229,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.indices.buffer)
+				&(FindResourceBuffers("IndexSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "MortonSwapSSBOIn") == 0) {
@@ -237,7 +237,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.mortonswap.buffer)
+				&(FindResourceBuffers("MortonSwapSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "IndexSwapSSBOIn") == 0) {
@@ -245,7 +245,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.indexswap.buffer)
+				&(FindResourceBuffers("IndexSwapSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "BoundingBoxSSBOIn") == 0) {
@@ -253,7 +253,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.boundingboxes.buffer)
+				&(FindResourceBuffers("BoundingBoxSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "TriangleMeshSSBOIn") == 0) {
@@ -261,7 +261,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.meshlinks.buffer)
+				&(FindResourceBuffers("TriangleMeshSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "BVHNodeSSBOIn") == 0) {
@@ -269,7 +269,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.nodes.buffer)
+				&(FindResourceBuffers("BVHNodeSSBOIn")->buffer)
 			},usage
 		};
     } else if (strcmp(name, "FlatBVHNodeSSBOIn") == 0) {
@@ -277,7 +277,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.flatnodes.buffer)
+				&(FindResourceBuffers("FlatBVHNodeSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "BucketBaseSSBOIn") == 0) {
@@ -285,7 +285,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.bvh.buckets.buffer)
+				&(FindResourceBuffers("BucketBaseSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "NormalSSBOIn") == 0) {

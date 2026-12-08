@@ -19,8 +19,6 @@ void VCLEAN_Textures(VulkanDataBuffer* textures);
 
 void VCLEAN_UVs(VulkanDataBuffer* uvs);
 
-void VCLEAN_BVH(VulkanBVH* bvh);
-
 void VCLEAN_Simulation(VulkanFluidSimulation* vfs);
 
 void VCLEAN_Normals(VulkanTransformables* normals);

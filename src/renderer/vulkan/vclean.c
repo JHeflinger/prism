@@ -29,20 +29,6 @@ void VCLEAN_Lights(VulkanDataBuffer* lights) {
     VUTIL_DestroyBuffer(*lights);
 }
 
-void VCLEAN_BVH(VulkanBVH* bvh) {
-    VUTIL_DestroyBuffer(bvh->workhistory);
-    VUTIL_DestroyBuffer(bvh->workoffsets);
-    VUTIL_DestroyBuffer(bvh->mortons);
-    VUTIL_DestroyBuffer(bvh->indices);
-    VUTIL_DestroyBuffer(bvh->mortonswap);
-    VUTIL_DestroyBuffer(bvh->indexswap);
-    VUTIL_DestroyBuffer(bvh->boundingboxes);
-    VUTIL_DestroyBuffer(bvh->nodes);
-    VUTIL_DestroyBuffer(bvh->flatnodes);
-    VUTIL_DestroyBuffer(bvh->buckets);
-    VUTIL_DestroyBuffer(bvh->meshlinks);
-}
-
 void VCLEAN_Simulation(VulkanFluidSimulation* vfs) {
     VUTIL_DestroyImage(vfs->density.image);
     vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, vfs->density.sampler, NULL);
@@ -88,7 +74,6 @@ void VCLEAN_Textures(VulkanDataBuffer* textures) {
 }
 
 void VCLEAN_Geometry(VulkanGeometry* geometry) {
-    VCLEAN_BVH(&(geometry->bvh));
     VCLEAN_Normals(&(geometry->normals));
     VCLEAN_Vertices(&(geometry->vertices));
     VCLEAN_UVs(&(geometry->uvs));

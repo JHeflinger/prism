@@ -290,10 +290,6 @@ void Render() {
                 } \
                 VCLEAN_##vname(&(g_renderer.vulkan.core.geometry.oname)); \
                 VINIT_##vname(&(g_renderer.vulkan.core.geometry.oname)); \
-                if (tri) { \
-                    VCLEAN_BVH(&(g_renderer.vulkan.core.geometry.bvh)); \
-                    VINIT_BVH(&(g_renderer.vulkan.core.geometry.bvh)); \
-                } \
             } else { \
                 if (!is_transferring) { is_transferring = TRUE; VUTIL_BeginTransferCommands(); } \
                 VUPDT_##vname(&(g_renderer.vulkan.core.geometry.oname)); \
@@ -358,37 +354,11 @@ void Render() {
         if (RendererCamera()->config.screenspace)
             g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
 
-        // open resource updates
-        OpenResourceUpdates();
-
-        if (g_renderer.geometry.changes.update_meshes) { // TODO: there's gotta be an easier way to do this..., maybe bind relations to a resource?
-            g_renderer.geometry.changes.update_meshes = FALSE;
-            FindAndUpdateSingleSSBO(
-                "TransformsSSBOIn",
-                g_renderer.geometry.meshes.data,
-                g_renderer.geometry.meshes.size * sizeof(MeshDescriptor),
-                g_renderer.geometry.meshes.maxsize * sizeof(MeshDescriptor));
-        }
-
-        if (g_renderer.geometry.changes.update_triangles) {
-            g_renderer.geometry.changes.update_triangles = FALSE;
-            FindAndUpdateSingleSSBO(
-                "TriangleSSBOIn",
-                g_renderer.geometry.triangles.data,
-                g_renderer.geometry.triangles.size * sizeof(Triangle),
-                g_renderer.geometry.triangles.maxsize * sizeof(Triangle));
-
-        } // TODO: fuck ok now we gotta figure out the bvh shit
-        // so to do thiis, we need to 1. implement transient ssbos and 2. add links/binds
-        // you should be able to basically bind an update flag, src data, fill, and capacity (which are unions of either a value or a func)
-        // thus for bvh we can bind the transient to the triangles update | splat update, as well as the triangle/splat maxsize.
-        // and emission alias too
-
         // transfer updates
         TRANSFER_UPDATE(normals, normals, g_renderer.geometry.normals.maxsize, g_renderer.geometry.normals.size, normals, Normals, FALSE);
         TRANSFER_UPDATE(uvs, uvs, g_renderer.geometry.uvs.maxsize, g_renderer.geometry.uvs.size, uvs, UVs, FALSE);
         TRANSFER_UPDATE(vertices, vertices, g_renderer.geometry.vertices.maxsize, g_renderer.geometry.vertices.size, vertices, Vertices, FALSE);
-        TRANSFER_UPDATE(splats, splats, g_renderer.geometry.splats.maxsize, g_renderer.geometry.splats.size, splats, Splats, TRUE);
+        TRANSFER_UPDATE(splats, splats, g_renderer.geometry.splats.maxsize, g_renderer.geometry.splats.size, splats, Splats, TRUE); // NOTE: THE TRUE HERE!!!
         TRANSFER_UPDATE(materials, materials, g_renderer.geometry.materials.maxsize, g_renderer.geometry.materials.size, materials, Materials, FALSE);
         TRANSFER_UPDATE(lights, lights, g_renderer.geometry.lights.maxsize, g_renderer.geometry.lights.size, lights, Lights, FALSE);
         TRANSFER_UPDATE(simulation, sim_size, SimSize(g_renderer.geometry.fluid), SimSize(g_renderer.geometry.fluid), fluid, Simulation, FALSE);
@@ -440,8 +410,52 @@ void Render() {
             VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.renderdata.descriptors);
         }
 
-        // close resource updates
-        if (!is_transferring) CloseResourceUpdates(); // TODO: remove the condition!
+        if (!is_transferring) { // TODO: remove the condition!
+            // open resource updates
+            OpenResourceUpdates();
+
+            if (g_renderer.geometry.changes.update_meshes) { // TODO: there's gotta be an easier way to do this..., maybe bind relations to a resource?
+                g_renderer.geometry.changes.update_meshes = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "TransformsSSBOIn",
+                    g_renderer.geometry.meshes.data,
+                    g_renderer.geometry.meshes.size * sizeof(MeshDescriptor),
+                    g_renderer.geometry.meshes.maxsize * sizeof(MeshDescriptor));
+                UpdateTriangles(); // tmp
+            }
+
+            if (g_renderer.geometry.changes.update_triangles) {
+                g_renderer.geometry.changes.update_triangles = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "TriangleSSBOIn",
+                    g_renderer.geometry.triangles.data,
+                    g_renderer.geometry.triangles.size * sizeof(Triangle),
+                    g_renderer.geometry.triangles.maxsize * sizeof(Triangle));
+                // WARN: this is currently bound to whenever trianlges update at all, not just when they resize!!
+                // original was if tri on resize
+                size_t fullcount = RawRendererRef()->geometry.triangles.maxsize + RawRendererRef()->geometry.splats.maxsize;
+                size_t maxcount = RawRendererRef()->geometry.triangles.maxsize > RawRendererRef()->geometry.splats.maxsize ? RawRendererRef()->geometry.triangles.maxsize : RawRendererRef()->geometry.splats.maxsize;
+                size_t groups = (size_t)ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
+                FindAndResizeSingleSSBO("WorkGroupHistorySSBOIn", 16 * sizeof(uint32_t) * groups);
+                FindAndResizeSingleSSBO("WorkGroupOffsetSSBOIn", 16 * sizeof(uint32_t) * groups);
+                FindAndResizeSingleSSBO("MortonSSBOIn", sizeof(uint32_t) * maxcount);
+                FindAndResizeSingleSSBO("IndexSSBOIn", sizeof(uint32_t) * maxcount);
+                FindAndResizeSingleSSBO("MortonSwapSSBOIn", sizeof(uint32_t) * maxcount);
+                FindAndResizeSingleSSBO("IndexSwapSSBOIn", sizeof(uint32_t) * maxcount);
+                FindAndResizeSingleSSBO("BoundingBoxSSBOIn", sizeof(AxisAlignedBoundingBox) * maxcount);
+                FindAndResizeSingleSSBO("BVHNodeSSBOIn", sizeof(BVHNode) * fullcount * 2);
+                FindAndResizeSingleSSBO("FlatBVHNodeSSBOIn", sizeof(FlatBVHNode) * fullcount * 2);
+                FindAndResizeSingleSSBO("BucketBaseSSBOIn", sizeof(uint32_t) * 16); // TODO: this is redundant actually, remove this and initialize it properly and just never have to update it
+                FindAndResizeSingleSSBO("TriangleMeshSSBOIn", sizeof(uint32_t) * maxcount);
+            } // TODO: fuck ok now we gotta figure out the bvh shit
+            // so to do thiis, we need to 1. implement transient ssbos and 2. add links/binds
+            // you should be able to basically bind an update flag, src data, fill, and capacity (which are unions of either a value or a func)
+            // thus for bvh we can bind the transient to the triangles update | splat update, as well as the triangle/splat maxsize.
+            // and emission alias too, we need to be able to differentiate between a hard update, so make sure the bvh resize is bound to the onresize condition of trianlges too
+
+            // close resource updates
+            CloseResourceUpdates();
+        }
 
         // update uniform buffers
         {
