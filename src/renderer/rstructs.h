@@ -220,7 +220,7 @@ typedef struct {
     size_t max_meshes;
     size_t max_skins;
     size_t max_poses;
-    size_t num_normals;
+    size_t num_normals; // TODO: do we even need these num trackings now?
     size_t num_uvs;
     size_t num_vertices;
     size_t num_triangles;

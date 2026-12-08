@@ -428,10 +428,7 @@ void VUPDT_DescriptorSets(VulkanDescriptors* descriptors) {
             } else {
                 bufferInfos[k].buffer = var.data.reference ? *((VkBuffer*)var.data.value) : (VkBuffer)var.data.value;
                 bufferInfos[k].offset = 0;
-                bufferInfos[k].range = var.size.size * ceil((var.size.count.reference ? 
-                    (*((size_t*)var.size.count.value)) :
-                    (size_t)var.size.count.value) / (var.size.reduction > 0.0f ? var.size.reduction : 1.0f));
-                bufferInfos[k].range = bufferInfos[k].range > 0 ? bufferInfos[k].range : 1;
+                bufferInfos[k].range = VK_WHOLE_SIZE;
                 descriptorWrites[k].pBufferInfo = &(bufferInfos[k]);
             }
         }

@@ -196,7 +196,6 @@ void DestroyRenderer() {
 
 void Render() {
     static BOOL async_update = TRUE;
-    static size_t dupdate_queue = 0;
 	size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH;
     BOOL resized_buffers = FALSE;
     BOOL is_transferring = FALSE;
@@ -297,7 +296,6 @@ void Render() {
                 } \
             } else { \
                 if (g_renderer.geometry.changes.num_##sname != gsname) { \
-                    dupdate_queue = CPUSWAP_LENGTH; \
                     g_renderer.geometry.changes.num_##sname = gsname; \
                 } \
                 if (!is_transferring) { is_transferring = TRUE; VUTIL_BeginTransferCommands(); } \
@@ -395,7 +393,6 @@ void Render() {
                 VINIT_Aliases(&(g_renderer.vulkan.core.geometry.aliases));
             } else {
                 if (g_renderer.geometry.changes.num_emissives != g_renderer.geometry.emissives.size) {
-                    dupdate_queue = CPUSWAP_LENGTH;
                     g_renderer.geometry.changes.num_emissives = g_renderer.geometry.emissives.size;
                 }
                 if (!is_transferring) { is_transferring = TRUE; VUTIL_BeginTransferCommands(); }
@@ -422,17 +419,7 @@ void Render() {
 
         // update all descriptor sets if needed
         if (resized_buffers) {
-            dupdate_queue = 0;
             VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.renderdata.descriptors);
-        }
-
-        // update only required descriptors if needed
-        if (dupdate_queue > 0) {
-            size_t oldind = g_renderer.swapchain.index;
-            g_renderer.swapchain.index = new_ind;
-            VUPDT_DescriptorSets(g_renderer.vulkan.core.context.renderdata.descriptors);
-            g_renderer.swapchain.index = oldind;
-            dupdate_queue--;
         }
 
         // update uniform buffers

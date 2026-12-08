@@ -1,4 +1,5 @@
 #include "vresource.h"
+#include "renderer/vulkan/vupdate.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/renderer.h"
 #include <util/logger.h>
@@ -8,8 +9,10 @@
 #define MAX_RESOURCE_NAME 64
 
 typedef struct {
-    char name[MAX_RESOURCE_NAME];
-} ResourceName; // this exists so hashmap doesn't compare pointers
+    size_t updates;
+    BOOL resizing;
+    BOOL transferring;
+} ResourceSyncer;
 
 typedef struct {
     VulkanResourceType type;
@@ -17,16 +20,30 @@ typedef struct {
     VulkanResourceMapping mapped[CPUSWAP_LENGTH];
     VulkanImage images[CPUSWAP_LENGTH];
     VulkanImageSampler sampler;
+    VulkanDataBuffer single;
+    size_t fill;
     size_t size;
     size_t w;
     size_t l;
     size_t h;
     VulkanImageFormat format;
     BOOL readable;
+    BOOL writeable;
+    BOOL multiple;
 } AbstractedResource;
-
 DECLARE_ARRLIST(AbstractedResource);
 IMPL_ARRLIST(AbstractedResource);
+
+typedef struct {
+    char name[MAX_RESOURCE_NAME];
+} ResourceName; // this exists so hashmap doesn't compare pointers
+static uint64_t HashResourceName(ResourceName rn) { return ez_hash_string(rn.name); }
+DECLARE_HASHMAP(ResourceName, uint32_t, ResourceMap);
+IMPL_HASHMAP(ResourceName, uint32_t, ResourceMap, HashResourceName);
+
+static HASHMAP_ResourceMap g_resource_mapping = { 0 };
+static ARRLIST_AbstractedResource g_resources = { 0 };
+static ResourceSyncer g_syncer = { 0 };
 
 static ResourceName MakeResourceName(const char* name) {
     ResourceName rn = { 0 };
@@ -34,16 +51,6 @@ static ResourceName MakeResourceName(const char* name) {
     strncpy(rn.name, name, MAX_RESOURCE_NAME - 1);
     return rn;
 }
-
-static uint64_t HashResourceName(ResourceName rn) {
-    return ez_hash_string(rn.name);
-}
-
-DECLARE_HASHMAP(ResourceName, uint32_t, ResourceMap);
-IMPL_HASHMAP(ResourceName, uint32_t, ResourceMap, HashResourceName);
-
-static HASHMAP_ResourceMap g_resource_mapping = { 0 };
-static ARRLIST_AbstractedResource g_resources = { 0 };
 
 VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size) {
     EZ_ASSERT(size != 0, "Cannot register \"%s\" - no zero-size uniform buffers allowed", name);
@@ -64,6 +71,7 @@ VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size) {
             0, size, 0, &(ar.mapped[i]));
     }
     ar.size = size;
+    ar.multiple = TRUE;
     ARRLIST_AbstractedResource_add(&g_resources, ar);
     HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
     return g_resources.size - 1;
@@ -128,6 +136,7 @@ VulkanResourceHandle RegisterStorageImage(const char* name, size_t w, size_t h, 
     ar.h = h;
     ar.l = 1;
     ar.readable = FALSE;
+    ar.multiple = TRUE;
     ARRLIST_AbstractedResource_add(&g_resources, ar);
     HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
     return g_resources.size - 1;
@@ -165,6 +174,26 @@ VulkanResourceHandle RegisterReadingImage(const char* name, size_t w, size_t h, 
     ar.h = h;
     ar.l = 1;
     ar.readable = TRUE;
+    ar.multiple = TRUE;
+    ARRLIST_AbstractedResource_add(&g_resources, ar);
+    HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    return g_resources.size - 1;
+}
+
+VulkanResourceHandle RegisterWriteSingleSSBO(const char* name, size_t size) {
+    if (ResourceExists(name)) {
+        logerror("Unable to register storage image \"%s\" - a resource has already been registered under that name!", name);
+        return FindResource(name);
+    }
+    if (size == 0) size = 1;
+    AbstractedResource ar = { 0 };
+    ar.type = STORAGE_BUFFER;
+    ar.size = size;
+    ar.fill = 0;
+    ar.writeable = TRUE;
+    ar.readable = FALSE;
+    ar.multiple = FALSE;
+    VUTIL_CreateStorageBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(ar.single));
     ARRLIST_AbstractedResource_add(&g_resources, ar);
     HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
     return g_resources.size - 1;
@@ -207,7 +236,14 @@ VulkanDataBuffer* FindResourceBuffers(const char* name) {
 VulkanDataBuffer* ResourceBuffers(VulkanResourceHandle handle) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].type == UNIFORM_BUFFER, "Only uniform buffers have buffers available, \"%u\" is not a uniform buffer!", handle);
-    return g_resources.data[handle].buffers;
+    switch (g_resources.data[handle].type) {
+        case UNIFORM_BUFFER:
+            return g_resources.data[handle].buffers;
+        case STORAGE_BUFFER:
+            if (!g_resources.data[handle].multiple) return &(g_resources.data[handle].single);
+        default: break;
+    }
+    EZ_ASSERT(FALSE, "Resource \"%d\" does not feature resource buffers", handle);
 }
 
 VulkanImage* FindResourceImages(const char* name) {
@@ -301,6 +337,53 @@ void ResizeImage(VulkanResourceHandle handle, size_t w, size_t h) {
     }
 }
 
+BOOL FindAndUpdateSingleSSBO(const char* name, void* src, size_t size, size_t capacity) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find SSBO for resource \"%s\" - are you sure it has been registered?", name);
+        return FALSE;
+    }
+    UpdateSingleSSBO(FindResource(name), src, size, capacity);
+    return TRUE;
+}
+
+void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t size, size_t capacity) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a single SSBO", handle);
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    if (capacity != ar->size) {
+
+    } else {
+        if (size != ar->fill) {
+            g_syncer.updates = CPUSWAP_LENGTH;
+            ar->fill = size;
+        }
+        if (!g_syncer.transferring) {
+            
+        }
+        // TODO: VUPDATE
+    }
+}
+
+void OpenResourceUpdates() {
+    g_syncer.resizing = FALSE;
+    g_syncer.transferring = FALSE;
+}
+
+void CloseResourceUpdates() {
+    if (g_syncer.transferring) VUTIL_EndTransferCommands();
+    if (g_syncer.resizing) {
+        g_syncer.updates = 0;
+        VUPDT_DescriptorSetsAll(RawRendererRef()->vulkan.core.context.renderdata.descriptors);
+    }
+    if (g_syncer.updates > 0) {
+        size_t oldind = RawRendererRef()->swapchain.index;
+        RawRendererRef()->swapchain.index = (RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH;
+        VUPDT_DescriptorSets(RawRendererRef()->vulkan.core.context.renderdata.descriptors);
+        RawRendererRef()->swapchain.index = oldind;
+        g_syncer.updates--;
+    }
+}
+
 void DestroyVulkanResources() {
     for (size_t i = 0; i < g_resources.size; i++) {
         AbstractedResource ar = g_resources.data[i];
@@ -316,6 +399,9 @@ void DestroyVulkanResources() {
                 case STORAGE_IMAGE: {
                     VUTIL_DestroyImage(ar.images[j]);
                 } break;
+                case STORAGE_BUFFER: if (!ar.multiple && j == 0) {
+                    VUTIL_DestroyBuffer(ar.single);
+                } else if (ar.multiple) {} break;
                 default: break;
             }
         }
