@@ -11,6 +11,7 @@
 DECLARE_ARRLIST(VkBufferMemoryBarrier);
 IMPL_ARRLIST(VkBufferMemoryBarrier);
 typedef struct {
+    BOOL open;
     BOOL resizing;
     BOOL transferring;
     ARRLIST_VkBufferMemoryBarrier barriers;
@@ -277,6 +278,20 @@ VulkanImage* ResourceImages(VulkanResourceHandle handle) {
     return g_resources.data[handle].images;
 }
 
+VulkanImageSampler* FindResourceImageSampler(const char* name) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find image sampler for resource \"%s\" - are you sure it has been registered?", name);
+        return NULL;
+    }
+    return ResourceImageSampler(FindResource(name));
+}
+
+VulkanImageSampler* ResourceImageSampler(VulkanResourceHandle handle) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == IMAGE_SAMPLER, "Only image samplers have samplers available, \"%u\" is not an image sampler!", handle);
+    return &(g_resources.data[handle].sampler);
+}
+
 BOOL FindAndWriteUniformBuffer(const char* name, void* src, size_t frame) {
     if (!ResourceExists(name)) {
         logerror("Unable to find buffers for resource \"%s\" - are you sure it has been registered?", name);
@@ -306,14 +321,32 @@ void WriteImageSampler3D(VulkanResourceHandle handle, void* src, size_t w, size_
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].type == IMAGE_SAMPLER, "Cannot write to resource \"%u\", it is not an image sampler!", handle);
     EZ_ASSERT(w*l*h != 0, "Cannot write to sample %d, image sampler cannot be of size zero!", (int)handle);
-    AbstractedResource ar = g_resources.data[handle];
-    if (ar.w != w || ar.l != l || ar.h != h) {
-        VUTIL_DestroyImage(ar.sampler.image);
-        vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, ar.sampler.sampler, NULL);
-        // TODO: uhh idk actually now
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    if (ar->w != w || ar->l != l || ar->h != h) {
+        if (g_syncer.open && !g_syncer.resizing) {
+            g_syncer.resizing = TRUE;
+            if (g_syncer.transferring) VUTIL_EndTransferCommands();
+            g_syncer.transferring = TRUE;
+            VUTIL_BeginTransferCommands();
+            vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
+        }
+        VUTIL_DestroyImage(ar->sampler.image);
+        vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, ar->sampler.sampler, NULL);
+        ar->w = w;
+        ar->l = l;
+        ar->h = h;
+        VUTIL_CreateImage3D(
+        w, l, h, 1,
+        VK_SAMPLE_COUNT_1_BIT,
+        VK_FORMAT_R32_SFLOAT,
+        VK_IMAGE_TILING_OPTIMAL,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT,
+        &(ar->sampler.image));
+        ar->sampler.sampler = VUTIL_CreateSampler3D();
     }
-    VUTIL_UploadImage3D(&(ar.sampler.image), src, w, h, l, VK_FORMAT_R32_SFLOAT);
-    g_resources.data[handle] = ar;
+    VUTIL_UploadImage3D(&(ar->sampler.image), src, w, h, l, VK_FORMAT_R32_SFLOAT);
 }
 
 BOOL FindAndResizeImage(const char* name, size_t w, size_t h) {
@@ -368,6 +401,7 @@ void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_
     EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a single SSBO", handle);
     EZ_ASSERT(g_resources.data[handle].writeable, "Cannot update resource \"%u\", it is not writable!", handle);
     EZ_ASSERT(fill <= capacity, "Cannot upload %zu bytes into resource \"%u\" with a capacity of %zu bytes", fill, handle, capacity);
+    EZ_ASSERT(g_syncer.open, "Cannot upload data into resource \"%u\" - resource updates have not been opened!", handle);
     AbstractedResource* ar = &(g_resources.data[handle]);
     if (capacity != ar->size) {
         ar->size = capacity;
@@ -412,7 +446,7 @@ void ResizeSingleSSBO(VulkanResourceHandle handle, size_t size) {
     EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a single SSBO", handle);
     AbstractedResource* ar = &(g_resources.data[handle]);
     ar->size = size;
-    if (!g_syncer.resizing) {
+    if (g_syncer.open && !g_syncer.resizing) {
         g_syncer.resizing = TRUE;
         if (g_syncer.transferring) VUTIL_EndTransferCommands();
         g_syncer.transferring = TRUE;
@@ -426,9 +460,11 @@ void ResizeSingleSSBO(VulkanResourceHandle handle, size_t size) {
 void OpenResourceUpdates() {
     g_syncer.resizing = FALSE;
     g_syncer.transferring = FALSE;
+    g_syncer.open = TRUE;
 }
 
 void CloseResourceUpdates() {
+    g_syncer.open = FALSE;
     if (g_syncer.transferring) VUTIL_EndTransferCommands();
     if (g_syncer.resizing) {
         VUPDT_DescriptorSetsAll(RawRendererRef()->vulkan.core.context.renderdata.descriptors);

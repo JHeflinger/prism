@@ -37,8 +37,6 @@ BOOL VINIT_OverlayBridge(VulkanDataBuffer* bridges);
 
 BOOL VINIT_RenderContext(VulkanRenderContext* context);
 
-BOOL VINIT_Simulation(VulkanFluidSimulation* vfs);
-
 BOOL VINIT_Emissives(VulkanDataBuffer* emissives);
 
 BOOL VINIT_Aliases(VulkanDataBuffer* aliases);

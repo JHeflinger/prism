@@ -41,7 +41,6 @@ BOOL VINIT_Resources() {
     RegisterSingleSSBO("FlatBVHNodeSSBOIn", 0);
     RegisterSingleSSBO("BucketBaseSSBOIn", 0);
     RegisterSingleSSBO("TriangleMeshSSBOIn", 0);
-
     RegisterImageSampler3D("densityImage", 2, 2, 2);
     return TRUE;
 }
@@ -433,24 +432,6 @@ BOOL VINIT_RenderContext(VulkanRenderContext* context) {
     return TRUE;
 }
 
-BOOL VINIT_Simulation(VulkanFluidSimulation* vfs) {
-    VUTIL_CreateImage3D(
-        RawRendererRef()->geometry.fluid.width + 2,
-        RawRendererRef()->geometry.fluid.height + 2,
-        RawRendererRef()->geometry.fluid.length + 2,
-        1,
-        VK_SAMPLE_COUNT_1_BIT,
-        VK_FORMAT_R32_SFLOAT,
-        VK_IMAGE_TILING_OPTIMAL,
-        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        VK_IMAGE_ASPECT_COLOR_BIT,
-        &(vfs->density.image));
-    vfs->density.sampler = VUTIL_CreateSampler3D();
-    VUPDT_Simulation(vfs);
-    return TRUE;
-}
-
 BOOL VINIT_Emissives(VulkanDataBuffer* emissives) {
     VUTIL_CreateStorageBuffer(sizeof(TriangleID) * RawRendererRef()->geometry.emissives.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, emissives);
     VUPDT_Emissives(emissives);
@@ -608,7 +589,6 @@ BOOL VINIT_General(VulkanGeneral* general) {
 BOOL VINIT_Geometry(VulkanGeometry* geometry) {
 	if (!VINIT_Emissives(&(geometry->emissives))) return FALSE;
 	if (!VINIT_Aliases(&(geometry->aliases))) return FALSE;
-	if (!VINIT_Simulation(&(geometry->fluid))) return FALSE;
 	if (!VINIT_Subsurface(&(geometry->gsss))) return FALSE;
 	if (!VINIT_Textures(&(geometry->textures))) return FALSE;
     return TRUE;

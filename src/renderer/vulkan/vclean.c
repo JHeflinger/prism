@@ -17,11 +17,6 @@ void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_clear(shaders);
 }
 
-void VCLEAN_Simulation(VulkanFluidSimulation* vfs) {
-    VUTIL_DestroyImage(vfs->density.image);
-    vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, vfs->density.sampler, NULL);
-}
-
 void VCLEAN_Emissives(VulkanDataBuffer* emissives) {
     VUTIL_DestroyBuffer(*emissives);
 }
@@ -41,7 +36,6 @@ void VCLEAN_Textures(VulkanDataBuffer* textures) {
 void VCLEAN_Geometry(VulkanGeometry* geometry) {
     VCLEAN_Emissives(&(geometry->emissives));
     VCLEAN_Aliases(&(geometry->aliases));
-    VCLEAN_Simulation(&(geometry->fluid));
     VCLEAN_Subsurface(&(geometry->gsss));
     VCLEAN_Textures(&(geometry->textures));
 }

@@ -61,7 +61,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			IMAGE_SAMPLER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.fluid.density)
+                FindResourceImageSampler("densityImage")
 			},usage
 		};
 	} else if (strcmp(name, "RayGeneratorSSBOIn") == 0) {

@@ -275,29 +275,6 @@ void Render() {
     }
     BOOL upload_emissives = updated_emissives;
 
-    // helpers for readability
-    #define TRANSFER_UPDATE(cname, sname, gname, gsname, oname, vname, tri) { \
-        if (g_renderer.geometry.changes.update_##cname) { \
-            g_renderer.geometry.changes.update_##cname = FALSE; \
-            if (g_renderer.geometry.changes.max_##sname != gname) { \
-                g_renderer.geometry.changes.max_##sname = gname; \
-                if (!resized_buffers) { \
-                    resized_buffers = TRUE; \
-                    if (is_transferring) VUTIL_EndTransferCommands(); \
-                    is_transferring = TRUE; \
-                    VUTIL_BeginTransferCommands(); \
-                    vkDeviceWaitIdle(g_renderer.vulkan.core.general.interface); \
-                } \
-                VCLEAN_##vname(&(g_renderer.vulkan.core.geometry.oname)); \
-                VINIT_##vname(&(g_renderer.vulkan.core.geometry.oname)); \
-            } else { \
-                if (!is_transferring) { is_transferring = TRUE; VUTIL_BeginTransferCommands(); } \
-                VUPDT_##vname(&(g_renderer.vulkan.core.geometry.oname)); \
-            } \
-            if (tri) upload_emissives = TRUE; \
-        } \
-    }
-
     // update render frame time;
     g_rft += GetFrameTime() / ((float)(RendererCamera()->config.multiplier));
 
@@ -353,9 +330,6 @@ void Render() {
             g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH;
         if (RendererCamera()->config.screenspace)
             g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
-
-        // transfer updates
-        //TRANSFER_UPDATE(simulation, sim_size, SimSize(g_renderer.geometry.fluid), SimSize(g_renderer.geometry.fluid), fluid, Simulation, FALSE); TODO: the sampler here
 
         // upload emissives if needed
         if (upload_emissives) {
@@ -443,6 +417,12 @@ void Render() {
                     g_renderer.geometry.splats.size * sizeof(GaussianSplat),
                     g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
                 FindAndResizeSingleSSBO("SplatSSBOIn", g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
+            }
+
+            if (g_renderer.geometry.changes.update_simulation) {
+                g_renderer.geometry.changes.update_simulation = FALSE;
+                float temp[8] = { 0 };
+                FindAndWriteImageSampler3D("densityImage", SimSize(g_renderer.geometry.fluid) == 0 ? temp : g_renderer.geometry.fluid.density, g_renderer.geometry.fluid.width, g_renderer.geometry.fluid.length, g_renderer.geometry.fluid.height);
             }
 
             if (g_renderer.geometry.changes.update_materials) {

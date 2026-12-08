@@ -36,6 +36,10 @@ VulkanImage* FindResourceImages(const char* name);
 
 VulkanImage* ResourceImages(VulkanResourceHandle handle);
 
+VulkanImageSampler* FindResourceImageSampler(const char* name);
+
+VulkanImageSampler* ResourceImageSampler(VulkanResourceHandle handle);
+
 BOOL FindAndWriteUniformBuffer(const char* name, void* src, size_t frame);
 
 void WriteUniformBuffer(VulkanResourceHandle handle, void* src, size_t frame);

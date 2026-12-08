@@ -95,18 +95,6 @@ void VUPDT_Textures(VulkanDataBuffer* textures) {
     packed->size = words;
 }
 
-void VUPDT_Simulation(VulkanFluidSimulation* vfs) {
-    float temp[8] = { 0 };
-    size_t ss = SimSize(RawRendererRef()->geometry.fluid);
-    VUTIL_UploadImage3D(
-        &(vfs->density.image),
-        ss > 8 ? RawRendererRef()->geometry.fluid.density : temp,
-        RawRendererRef()->geometry.fluid.width + 2,
-        RawRendererRef()->geometry.fluid.height + 2,
-        RawRendererRef()->geometry.fluid.length + 2,
-        VK_FORMAT_R32_SFLOAT);
-}
-
 void VUPDT_Emissives(VulkanDataBuffer* emissives) {
     UploadSceneList(RawRendererRef()->geometry.emissives.data, sizeof(TriangleID), RawRendererRef()->geometry.emissives.size,
         RawRendererRef()->geometry.emissives.maxsize, emissives->buffer, TRANSFER_ACQUIRE_EMISSIVES);

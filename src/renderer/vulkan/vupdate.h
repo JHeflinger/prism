@@ -7,8 +7,6 @@ void VUPDT_Subsurface(VulkanDataBuffer* gsss);
 
 void VUPDT_Textures(VulkanDataBuffer* textures);
 
-void VUPDT_Simulation(VulkanFluidSimulation* vfs);
-
 void VUPDT_Emissives(VulkanDataBuffer* emissives);
 
 void VUPDT_Aliases(VulkanDataBuffer* aliases);
