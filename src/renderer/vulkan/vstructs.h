@@ -150,15 +150,6 @@ typedef struct {
 } VulkanPushConstants;
 
 typedef struct {
-    VulkanDataBuffer overlay_objects[CPUSWAP_LENGTH];
-    VulkanDataBuffer geometry_objects[CPUSWAP_LENGTH];
-    VulkanDataBuffer simulation_objects[CPUSWAP_LENGTH];
-    void* overlay_mapped[CPUSWAP_LENGTH];
-    void* geometry_mapped[CPUSWAP_LENGTH];
-    void* simulation_mapped[CPUSWAP_LENGTH];
-} UBOArray;
-
-typedef struct {
     VkDebugUtilsMessengerEXT messenger;
     VkInstance instance;
     VkPhysicalDevice gpu;
@@ -192,7 +183,6 @@ typedef struct {
 
 typedef struct {
     VulkanDescriptors* descriptors;
-    UBOArray ubos;
     VulkanDataBuffer ssbos[CPUSWAP_LENGTH];
 	VulkanDataBuffer overlay_ssbos[CPUSWAP_LENGTH];
     VulkanDataBuffer overlay_bridge[CPUSWAP_LENGTH];

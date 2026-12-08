@@ -39,6 +39,4 @@ void VUPDT_DescriptorSets(VulkanDescriptors* descriptors);
 
 void VUPDT_DescriptorSetsAll(VulkanDescriptors* descriptors);
 
-void VUPDT_UniformBuffers(UBOArray* ubos);
-
 #endif

@@ -29,7 +29,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			UNIFORM_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.renderdata.ubos.overlay_objects[i].buffer)
+				&(FindResourceBuffers("OverlayUniformBufferObject")[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
@@ -59,7 +59,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			UNIFORM_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.renderdata.ubos.geometry_objects[i].buffer)
+				&(FindResourceBuffers("GeometryUniformBufferObject")[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {
@@ -74,7 +74,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			UNIFORM_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.renderdata.ubos.simulation_objects[i].buffer)
+				&(FindResourceBuffers("SimulationUniformBufferObject")[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {

@@ -9,6 +9,9 @@
 
 BOOL VINIT_Resources() {
     RegisterUniformBuffer("UniformBufferObject", sizeof(UniformBufferObject));
+    RegisterUniformBuffer("OverlayUniformBufferObject", sizeof(OverlayUniformBufferObject));
+    RegisterUniformBuffer("GeometryUniformBufferObject", sizeof(GeometryUniformBufferObject));
+    RegisterUniformBuffer("SimulationUniformBufferObject", sizeof(SimulationUniformBufferObject));
     return TRUE;
 }
 
@@ -177,39 +180,6 @@ BOOL VINIT_Syncro(VulkanSyncro* syncro) {
 	return TRUE;
 }
 
-BOOL VINIT_UniformBuffers(UBOArray* ubos) {
-    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        VUTIL_CreateBuffer(
-            sizeof(OverlayUniformBufferObject),
-            VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-            &(ubos->overlay_objects[i]));
-        VUTIL_CreateBuffer(
-            sizeof(GeometryUniformBufferObject),
-            VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-            &(ubos->geometry_objects[i]));
-        VUTIL_CreateBuffer(
-            sizeof(SimulationUniformBufferObject),
-            VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-            &(ubos->simulation_objects[i]));
-        vkMapMemory(
-            RawRendererRef()->vulkan.core.general.interface,
-            ubos->overlay_objects[i].memory,
-            0, sizeof(OverlayUniformBufferObject), 0, &(ubos->overlay_mapped[i]));
-        vkMapMemory(
-            RawRendererRef()->vulkan.core.general.interface,
-            ubos->geometry_objects[i].memory,
-            0, sizeof(GeometryUniformBufferObject), 0, &(ubos->geometry_mapped[i]));
-        vkMapMemory(
-            RawRendererRef()->vulkan.core.general.interface,
-            ubos->simulation_objects[i].memory,
-            0, sizeof(SimulationUniformBufferObject), 0, &(ubos->simulation_mapped[i]));
-    }
-    return TRUE;
-}
-
 BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
     size_t num_shaders = RawRendererRef()->vulkan.core.shaders.size;
     for (size_t i = 0; i < num_shaders; i++) {
@@ -305,7 +275,6 @@ BOOL VINIT_ShaderStorageBuffers(VulkanDataBuffer* ssbo_array) {
 BOOL VINIT_RenderData(VulkanRenderData* renderdata) {
     renderdata->descriptors = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VulkanDescriptors));
 	if (!VINIT_ShaderStorageBuffers(renderdata->ssbos)) return FALSE;
-	if (!VINIT_UniformBuffers(&(renderdata->ubos))) return FALSE;
 	if (!VINIT_OverlaySSBOs(renderdata->overlay_ssbos)) return FALSE;
 	if (!VINIT_OverlayBridge(renderdata->overlay_bridge)) return FALSE;
 	if (!VINIT_Descriptors(renderdata->descriptors)) return FALSE;
