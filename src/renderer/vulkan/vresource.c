@@ -199,6 +199,24 @@ VulkanResourceHandle RegisterWriteSingleSSBO(const char* name, size_t size) {
     return g_resources.size - 1;
 }
 
+VulkanResourceHandle RegisterSingleSSBO(const char* name, size_t size) {
+    if (ResourceExists(name)) {
+        logerror("Unable to register storage image \"%s\" - a resource has already been registered under that name!", name);
+        return FindResource(name);
+    }
+    if (size == 0) size = 1;
+    AbstractedResource ar = { 0 };
+    ar.type = STORAGE_BUFFER;
+    ar.size = size;
+    ar.writeable = FALSE;
+    ar.readable = FALSE;
+    ar.multiple = FALSE;
+    VUTIL_CreateStorageBuffer(size, 0, &(ar.single));
+    ARRLIST_AbstractedResource_add(&g_resources, ar);
+    HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    return g_resources.size - 1;
+}
+
 BOOL ResourceExists(const char* name) {
     return HASHMAP_ResourceMap_has(&g_resource_mapping, MakeResourceName(name));
 }
@@ -235,7 +253,6 @@ VulkanDataBuffer* FindResourceBuffers(const char* name) {
 
 VulkanDataBuffer* ResourceBuffers(VulkanResourceHandle handle) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
-    EZ_ASSERT(g_resources.data[handle].type == UNIFORM_BUFFER, "Only uniform buffers have buffers available, \"%u\" is not a uniform buffer!", handle);
     switch (g_resources.data[handle].type) {
         case UNIFORM_BUFFER:
             return g_resources.data[handle].buffers;
@@ -349,6 +366,7 @@ BOOL FindAndUpdateSingleSSBO(const char* name, void* src, size_t fill, size_t ca
 void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_t capacity) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a single SSBO", handle);
+    EZ_ASSERT(g_resources.data[handle].writeable, "Cannot update resource \"%u\", it is not writable!", handle);
     AbstractedResource* ar = &(g_resources.data[handle]);
     if (capacity != ar->size) {
         ar->size = capacity;
@@ -379,6 +397,31 @@ void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_
             .size = VK_WHOLE_SIZE
         });
     }
+}
+
+BOOL FindAndResizeSingleSSBO(const char* name, size_t size) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find SSBO for resource \"%s\" - are you sure it has been registered?", name);
+        return FALSE;
+    }
+    ResizeSingleSSBO(FindResource(name), size);
+    return TRUE;
+}
+
+void ResizeSingleSSBO(VulkanResourceHandle handle, size_t size) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a single SSBO", handle);
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    ar->size = size;
+    if (!g_syncer.resizing) {
+        g_syncer.resizing = TRUE;
+        if (g_syncer.transferring) VUTIL_EndTransferCommands();
+        g_syncer.transferring = TRUE;
+        VUTIL_BeginTransferCommands();
+        vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
+    }
+    VUTIL_DestroyBuffer(ar->single);
+    VUTIL_CreateStorageBuffer(ar->size, 0, &(ar->single));
 }
 
 void OpenResourceUpdates() {

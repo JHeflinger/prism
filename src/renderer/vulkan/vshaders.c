@@ -117,7 +117,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.triangles.buffer)
+				&(FindResourceBuffers("TriangleSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "SplatSSBOIn") == 0) {
@@ -181,7 +181,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.transforms.buffer)
+				&(FindResourceBuffers("TransformsSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "PoseSSBOIn") == 0) {

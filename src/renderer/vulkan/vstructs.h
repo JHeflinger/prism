@@ -239,7 +239,6 @@ typedef struct {
     VulkanDataBuffer materials;
     VulkanDataBuffer lights;
     VulkanFluidSimulation fluid;
-    VulkanDataBuffer transforms;
     VulkanDataBuffer poses;
     VulkanDataBuffer skins;
     VulkanDataBuffer gsss;

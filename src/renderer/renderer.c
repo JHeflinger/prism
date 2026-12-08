@@ -358,16 +358,40 @@ void Render() {
         if (RendererCamera()->config.screenspace)
             g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
 
+        // open resource updates
+        OpenResourceUpdates();
+
+        if (g_renderer.geometry.changes.update_meshes) { // TODO: there's gotta be an easier way to do this..., maybe bind relations to a resource?
+            g_renderer.geometry.changes.update_meshes = FALSE;
+            FindAndUpdateSingleSSBO(
+                "TransformsSSBOIn",
+                g_renderer.geometry.meshes.data,
+                g_renderer.geometry.meshes.size * sizeof(MeshDescriptor),
+                g_renderer.geometry.meshes.maxsize * sizeof(MeshDescriptor));
+        }
+
+        if (g_renderer.geometry.changes.update_triangles) {
+            g_renderer.geometry.changes.update_triangles = FALSE;
+            FindAndUpdateSingleSSBO(
+                "TriangleSSBOIn",
+                g_renderer.geometry.triangles.data,
+                g_renderer.geometry.triangles.size * sizeof(Triangle),
+                g_renderer.geometry.triangles.maxsize * sizeof(Triangle));
+
+        } // TODO: fuck ok now we gotta figure out the bvh shit
+        // so to do thiis, we need to 1. implement transient ssbos and 2. add links/binds
+        // you should be able to basically bind an update flag, src data, fill, and capacity (which are unions of either a value or a func)
+        // thus for bvh we can bind the transient to the triangles update | splat update, as well as the triangle/splat maxsize.
+        // and emission alias too
+
         // transfer updates
         TRANSFER_UPDATE(normals, normals, g_renderer.geometry.normals.maxsize, g_renderer.geometry.normals.size, normals, Normals, FALSE);
         TRANSFER_UPDATE(uvs, uvs, g_renderer.geometry.uvs.maxsize, g_renderer.geometry.uvs.size, uvs, UVs, FALSE);
         TRANSFER_UPDATE(vertices, vertices, g_renderer.geometry.vertices.maxsize, g_renderer.geometry.vertices.size, vertices, Vertices, FALSE);
-        TRANSFER_UPDATE(triangles, triangles, g_renderer.geometry.triangles.maxsize, g_renderer.geometry.triangles.size, triangles, Triangles, TRUE);
         TRANSFER_UPDATE(splats, splats, g_renderer.geometry.splats.maxsize, g_renderer.geometry.splats.size, splats, Splats, TRUE);
         TRANSFER_UPDATE(materials, materials, g_renderer.geometry.materials.maxsize, g_renderer.geometry.materials.size, materials, Materials, FALSE);
         TRANSFER_UPDATE(lights, lights, g_renderer.geometry.lights.maxsize, g_renderer.geometry.lights.size, lights, Lights, FALSE);
         TRANSFER_UPDATE(simulation, sim_size, SimSize(g_renderer.geometry.fluid), SimSize(g_renderer.geometry.fluid), fluid, Simulation, FALSE);
-        TRANSFER_UPDATE(meshes, meshes, g_renderer.geometry.meshes.maxsize, g_renderer.geometry.meshes.size, transforms, Transforms, FALSE);
         TRANSFER_UPDATE(skins, skins, g_renderer.geometry.skins.maxsize, g_renderer.geometry.skins.size, skins, Skins, FALSE);
         TRANSFER_UPDATE(poses, poses, g_renderer.geometry.poses.maxsize, g_renderer.geometry.poses.size, poses, Poses, FALSE);
 
@@ -415,6 +439,9 @@ void Render() {
         if (resized_buffers) {
             VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.renderdata.descriptors);
         }
+
+        // close resource updates
+        if (!is_transferring) CloseResourceUpdates(); // TODO: remove the condition!
 
         // update uniform buffers
         {

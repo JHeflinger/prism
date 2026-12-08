@@ -107,11 +107,6 @@ void VUPDT_Simulation(VulkanFluidSimulation* vfs) {
         VK_FORMAT_R32_SFLOAT);
 }
 
-void VUPDT_Transforms(VulkanDataBuffer* transforms) {
-    UploadSceneList(RawRendererRef()->geometry.meshes.data, sizeof(MeshDescriptor), RawRendererRef()->geometry.meshes.size,
-        RawRendererRef()->geometry.meshes.maxsize, transforms->buffer, TRANSFER_ACQUIRE_TRANSFORMS);
-}
-
 void VUPDT_Skins(VulkanDataBuffer* skins) {
     UploadSceneList(RawRendererRef()->geometry.skins.data, sizeof(VertexSkin), RawRendererRef()->geometry.skins.size,
         RawRendererRef()->geometry.skins.maxsize, skins->buffer, TRANSFER_ACQUIRE_SKINS);
@@ -140,11 +135,6 @@ void VUPDT_UVs(VulkanDataBuffer* uvs) {
 void VUPDT_Vertices(VulkanTransformables* vertices) {
     UploadSceneList(RawRendererRef()->geometry.vertices.data, sizeof(vec4), RawRendererRef()->geometry.vertices.size,
         RawRendererRef()->geometry.vertices.maxsize, vertices->original.buffer, TRANSFER_ACQUIRE_VERTICES);
-}
-
-void VUPDT_Triangles(VulkanDataBuffer* triangles) {
-    UploadSceneList(RawRendererRef()->geometry.triangles.data, sizeof(Triangle), RawRendererRef()->geometry.triangles.size,
-        RawRendererRef()->geometry.triangles.maxsize, triangles->buffer, TRANSFER_ACQUIRE_TRIANGLES);
 }
 
 void VUPDT_Splats(VulkanSplats* splats) {
@@ -196,10 +186,8 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_LIGHTS, RawRendererRef()->vulkan.core.geometry.lights.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_EMISSIVES, RawRendererRef()->vulkan.core.geometry.emissives.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_ALIASES, RawRendererRef()->vulkan.core.geometry.aliases.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_TRIANGLES, RawRendererRef()->vulkan.core.geometry.triangles.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_SPLATS, RawRendererRef()->vulkan.core.geometry.splats.original.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_NORMALS, RawRendererRef()->vulkan.core.geometry.normals.original.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_TRANSFORMS, RawRendererRef()->vulkan.core.geometry.transforms.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_POSES, RawRendererRef()->vulkan.core.geometry.poses.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_SKINS, RawRendererRef()->vulkan.core.geometry.skins.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_UVS, RawRendererRef()->vulkan.core.geometry.uvs.buffer)

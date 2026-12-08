@@ -17,10 +17,6 @@ void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_clear(shaders);
 }
 
-void VCLEAN_Transforms(VulkanDataBuffer* transforms) {
-    VUTIL_DestroyBuffer(*transforms);
-}
-
 void VCLEAN_Skins(VulkanDataBuffer* skins) {
     VUTIL_DestroyBuffer(*skins);
 }
@@ -62,10 +58,6 @@ void VCLEAN_Vertices(VulkanTransformables* vertices) {
     VUTIL_DestroyBuffer(vertices->transformed);
 }
 
-void VCLEAN_Triangles(VulkanDataBuffer* triangles) {
-    VUTIL_DestroyBuffer(*triangles);
-}
-
 void VCLEAN_Splats(VulkanSplats* splats) {
     VUTIL_DestroyBuffer(splats->original);
     VUTIL_DestroyBuffer(splats->transformed);
@@ -100,13 +92,11 @@ void VCLEAN_Geometry(VulkanGeometry* geometry) {
     VCLEAN_Normals(&(geometry->normals));
     VCLEAN_Vertices(&(geometry->vertices));
     VCLEAN_UVs(&(geometry->uvs));
-    VCLEAN_Triangles(&(geometry->triangles));
     VCLEAN_Splats(&(geometry->splats));
     VCLEAN_Emissives(&(geometry->emissives));
     VCLEAN_Aliases(&(geometry->aliases));
     VCLEAN_Materials(&(geometry->materials));
     VCLEAN_Lights(&(geometry->lights));
-    VCLEAN_Transforms(&(geometry->transforms));
     VCLEAN_Simulation(&(geometry->fluid));
     VCLEAN_Poses(&(geometry->poses));
     VCLEAN_Skins(&(geometry->skins));

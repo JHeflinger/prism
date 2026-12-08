@@ -11,8 +11,6 @@ void VUPDT_UVs(VulkanDataBuffer* uvs);
 
 void VUPDT_Simulation(VulkanFluidSimulation* vfs);
 
-void VUPDT_Transforms(VulkanDataBuffer* transforms);
-
 void VUPDT_Skins(VulkanDataBuffer* skins);
 
 void VUPDT_Poses(VulkanDataBuffer* poses);
@@ -22,8 +20,6 @@ void VUPDT_Lights(VulkanDataBuffer* lights);
 void VUPDT_Normals(VulkanTransformables* normals);
 
 void VUPDT_Vertices(VulkanTransformables* vertices);
-
-void VUPDT_Triangles(VulkanDataBuffer* triangles);
 
 void VUPDT_Splats(VulkanSplats* splats);
 

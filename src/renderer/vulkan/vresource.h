@@ -18,6 +18,8 @@ VulkanResourceHandle RegisterReadingImage(const char* name, size_t w, size_t h, 
 
 VulkanResourceHandle RegisterWriteSingleSSBO(const char* name, size_t size);
 
+VulkanResourceHandle RegisterSingleSSBO(const char* name, size_t size);
+
 BOOL ResourceExists(const char* name);
 
 VulkanResourceHandle FindResource(const char* name);
@@ -49,6 +51,10 @@ void ResizeImage(VulkanResourceHandle handle, size_t w, size_t h);
 BOOL FindAndUpdateSingleSSBO(const char* name, void* src, size_t fill, size_t capacity);
 
 void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_t capacity);
+
+BOOL FindAndResizeSingleSSBO(const char* name, size_t size);
+
+void ResizeSingleSSBO(VulkanResourceHandle handle, size_t size);
 
 void OpenResourceUpdates();
 

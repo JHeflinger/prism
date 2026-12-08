@@ -9,8 +9,6 @@ BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
 BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array);
 
-BOOL VINIT_Transforms(VulkanDataBuffer* transforms);
-
 BOOL VINIT_Skins(VulkanDataBuffer* skins);
 
 BOOL VINIT_Poses(VulkanDataBuffer* poses);
@@ -54,8 +52,6 @@ BOOL VINIT_Simulation(VulkanFluidSimulation* vfs);
 BOOL VINIT_Normals(VulkanTransformables* normals);
 
 BOOL VINIT_Vertices(VulkanTransformables* vertices);
-
-BOOL VINIT_Triangles(VulkanDataBuffer* triangles);
 
 BOOL VINIT_Splats(VulkanSplats* splats);
 
