@@ -88,20 +88,19 @@ BOOL ResizeRenderer(size_t width, size_t height) {
     }
     VkDevice device = g_renderer.vulkan.core.general.interface;
     vkDeviceWaitIdle(device);
+    FindAndResizeStorageImage("hdrImage", width, height);
+    FindAndResizeStorageImage("denoiseImageA", width, height);
+    FindAndResizeStorageImage("denoiseImageB", width, height);
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_DestroyImage(g_renderer.vulkan.core.context.targets[i]);
-        VUTIL_DestroyImage(g_renderer.vulkan.core.context.hdr[i]);
         VUTIL_DestroyBuffer(g_renderer.vulkan.core.context.renderdata.ssbos[i]);
         UnloadRenderTexture(g_renderer.swapchain.target[i]);
     }
-    VCLEAN_DenoiseTargets(&(g_renderer.vulkan.core.context));
     VCLEAN_Bridge(g_renderer.vulkan.core.bridge);
     g_renderer.dimensions = (Vector2){ (float)width, (float)height };
     g_renderer.pixels = width * height;
     BOOL result =
-        VINIT_TargetsHDR(g_renderer.vulkan.core.context.hdr) &&
         VINIT_Targets(g_renderer.vulkan.core.context.targets) &&
-        VINIT_DenoiseTargets(&(g_renderer.vulkan.core.context)) &&
         VINIT_ShaderStorageBuffers(g_renderer.vulkan.core.context.renderdata.ssbos) &&
         VINIT_Bridge(g_renderer.vulkan.core.bridge);
     EZ_ASSERT(result, "Failed to rebuild renderer resources at %zux%zu", width, height);

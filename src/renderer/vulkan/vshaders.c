@@ -113,7 +113,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.hdr[i].view)
+				&(FindResourceImages("hdrImage")[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -122,7 +122,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.gbuffer[i].view)
+				&(FindResourceImages("gbufferImage")[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -131,7 +131,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.denoise_a[i].view)
+				&(FindResourceImages("denoiseImageA")[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};
@@ -140,7 +140,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.denoise_b[i].view)
+				&(FindResourceImages("denoiseImageB")[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};

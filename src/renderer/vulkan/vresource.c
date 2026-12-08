@@ -15,11 +15,13 @@ typedef struct {
     VulkanResourceType type;
     VulkanDataBuffer buffers[CPUSWAP_LENGTH];
     VulkanResourceMapping mapped[CPUSWAP_LENGTH];
+    VulkanImage images[CPUSWAP_LENGTH];
     VulkanImageSampler sampler;
     size_t size;
     size_t w;
     size_t l;
     size_t h;
+    VulkanImageFormat format;
 } AbstractedResource;
 
 DECLARE_ARRLIST(AbstractedResource);
@@ -93,6 +95,42 @@ VulkanResourceHandle RegisterImageSampler3D(const char* name, size_t w, size_t l
     return g_resources.size - 1;
 }
 
+VulkanResourceHandle RegisterStorageImage(const char* name, size_t w, size_t h, VulkanImageFormat format) {
+    size_t size = w * h;
+    EZ_ASSERT(size != 0, "Cannot register \"%s\" - no zero-size images allowed", name);
+    if (ResourceExists(name)) {
+        logerror("Unable to register storage image \"%s\" - a resource has already been registered under that name!", name);
+        return FindResource(name);
+    }
+    AbstractedResource ar = { 0 };
+    ar.type = STORAGE_IMAGE;
+    ar.format = format;
+    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
+        VUTIL_CreateImage(
+            w, h, 1,
+            VK_SAMPLE_COUNT_1_BIT,
+            (VkFormat)format,
+            VK_IMAGE_TILING_OPTIMAL,
+            VK_IMAGE_USAGE_STORAGE_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+            VK_IMAGE_ASPECT_COLOR_BIT,
+            &(ar.images[i]));
+        VUTIL_TransitionImageLayout(
+            ar.images[i].image,
+            (VkFormat)format,
+            VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_GENERAL,
+            1);
+    }
+    ar.size = size;
+    ar.w = w;
+    ar.h = h;
+    ar.l = 1;
+    ARRLIST_AbstractedResource_add(&g_resources, ar);
+    HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    return g_resources.size - 1;
+}
+
 BOOL ResourceExists(const char* name) {
     return HASHMAP_ResourceMap_has(&g_resource_mapping, MakeResourceName(name));
 }
@@ -131,6 +169,20 @@ VulkanDataBuffer* ResourceBuffers(VulkanResourceHandle handle) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].type == UNIFORM_BUFFER, "Only uniform buffers have buffers available, \"%u\" is not a uniform buffer!", handle);
     return g_resources.data[handle].buffers;
+}
+
+VulkanImage* FindResourceImages(const char* name) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find images for resource \"%s\" - are you sure it has been registered?", name);
+        return NULL;
+    }
+    return ResourceImages(FindResource(name));
+}
+
+VulkanImage* ResourceImages(VulkanResourceHandle handle) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == STORAGE_IMAGE, "Only storage images have images available, \"%u\" is not a storage image!", handle);
+    return g_resources.data[handle].images;
 }
 
 BOOL FindAndWriteUniformBuffer(const char* name, void* src, size_t frame) {
@@ -172,6 +224,44 @@ void WriteImageSampler3D(VulkanResourceHandle handle, void* src, size_t w, size_
     g_resources.data[handle] = ar;
 }
 
+BOOL FindAndResizeStorageImage(const char* name, size_t w, size_t h) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find storage image for resource \"%s\" - are you sure it has been registered?", name);
+        return FALSE;
+    }
+    ResizeStorageImage(FindResource(name), w, h);
+    return TRUE;
+}
+
+void ResizeStorageImage(VulkanResourceHandle handle, size_t w, size_t h) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == STORAGE_IMAGE, "Cannot resize resource \"%u\", it is not a storage image!", handle);
+    EZ_ASSERT(w*h != 0, "Cannot resize %d, image cannot be of size zero!", (int)handle);
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
+    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
+        VUTIL_DestroyImage(ar->images[i]);
+        ar->w = w;
+        ar->h = h;
+        ar->size = w*h;
+        VUTIL_CreateImage(
+            w, h, 1,
+            VK_SAMPLE_COUNT_1_BIT,
+            (VkFormat)(ar->format),
+            VK_IMAGE_TILING_OPTIMAL,
+            VK_IMAGE_USAGE_STORAGE_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+            VK_IMAGE_ASPECT_COLOR_BIT,
+            &(ar->images[i]));
+        VUTIL_TransitionImageLayout(
+            ar->images[i].image,
+            (VkFormat)(ar->format),
+            VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_GENERAL,
+            1);
+    }
+}
+
 void DestroyVulkanResources() {
     for (size_t i = 0; i < g_resources.size; i++) {
         AbstractedResource ar = g_resources.data[i];
@@ -183,6 +273,9 @@ void DestroyVulkanResources() {
                 case IMAGE_SAMPLER: if (j == 0) {
                     VUTIL_DestroyImage(ar.sampler.image);
                     vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, ar.sampler.sampler, NULL);
+                } break;
+                case STORAGE_IMAGE: {
+                    VUTIL_DestroyImage(ar.images[j]);
                 } break;
                 default: break;
             }

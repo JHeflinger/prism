@@ -192,11 +192,7 @@ typedef struct {
 typedef struct {
     VulkanPipeline pipeline;
     VulkanRenderData renderdata;
-    VulkanImage hdr[CPUSWAP_LENGTH];
     VulkanImage targets[CPUSWAP_LENGTH];
-    VulkanImage gbuffer[CPUSWAP_LENGTH];
-    VulkanImage denoise_a[CPUSWAP_LENGTH];
-    VulkanImage denoise_b[CPUSWAP_LENGTH];
 } VulkanRenderContext;
 
 typedef struct {
@@ -257,6 +253,11 @@ typedef enum {
 	STORAGE_IMAGE = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
     IMAGE_SAMPLER = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
 } VulkanResourceType;
+
+typedef enum {
+    RGBASF32IMAGE = VK_FORMAT_R32G32B32A32_SFLOAT,
+    RGBASF16IMAGE = VK_FORMAT_R16G16B16A16_SFLOAT
+} VulkanImageFormat;
 
 typedef enum {
     READ_WRITE = 0,
