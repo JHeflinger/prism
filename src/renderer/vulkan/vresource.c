@@ -367,6 +367,7 @@ void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a single SSBO", handle);
     EZ_ASSERT(g_resources.data[handle].writeable, "Cannot update resource \"%u\", it is not writable!", handle);
+    EZ_ASSERT(fill <= capacity, "Cannot upload %zu bytes into resource \"%u\" with a capacity of %zu bytes", fill, handle, capacity);
     AbstractedResource* ar = &(g_resources.data[handle]);
     if (capacity != ar->size) {
         ar->size = capacity;
@@ -379,24 +380,22 @@ void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_
         }
         VUTIL_DestroyBuffer(ar->single);
         VUTIL_CreateStorageBuffer(ar->size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(ar->single));
-    } else {
-        if (!g_syncer.transferring) {
-            g_syncer.transferring = TRUE;
-            VUTIL_BeginTransferCommands();
-        }
-        if (fill == 0) return;
-        if (!VUTIL_AsyncCopyHostToBuffer(src, fill, capacity, ar->single.buffer)) {
-            logerror("An error occured while trying to AsyncCopyHostToBuffer for a single SSBO");
-            return;
-        }
-        ARRLIST_VkBufferMemoryBarrier_add(&(g_syncer.barriers), (VkBufferMemoryBarrier) {
-            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
-            .srcAccessMask = 0,
-            .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
-            .buffer = ar->single.buffer,
-            .size = VK_WHOLE_SIZE
-        });
+    } else if (!g_syncer.transferring) {
+        g_syncer.transferring = TRUE;
+        VUTIL_BeginTransferCommands();
     }
+    if (fill == 0) return;
+    if (!VUTIL_AsyncCopyHostToBuffer(src, fill, capacity, ar->single.buffer)) {
+        logerror("An error occured while trying to AsyncCopyHostToBuffer for a single SSBO");
+        return;
+    }
+    ARRLIST_VkBufferMemoryBarrier_add(&(g_syncer.barriers), (VkBufferMemoryBarrier) {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+        .srcAccessMask = 0,
+        .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+        .buffer = ar->single.buffer,
+        .size = VK_WHOLE_SIZE
+    });
 }
 
 BOOL FindAndResizeSingleSSBO(const char* name, size_t size) {

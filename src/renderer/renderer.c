@@ -355,15 +355,7 @@ void Render() {
             g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
 
         // transfer updates
-        TRANSFER_UPDATE(normals, normals, g_renderer.geometry.normals.maxsize, g_renderer.geometry.normals.size, normals, Normals, FALSE);
-        TRANSFER_UPDATE(uvs, uvs, g_renderer.geometry.uvs.maxsize, g_renderer.geometry.uvs.size, uvs, UVs, FALSE);
-        TRANSFER_UPDATE(vertices, vertices, g_renderer.geometry.vertices.maxsize, g_renderer.geometry.vertices.size, vertices, Vertices, FALSE);
-        TRANSFER_UPDATE(splats, splats, g_renderer.geometry.splats.maxsize, g_renderer.geometry.splats.size, splats, Splats, TRUE); // NOTE: THE TRUE HERE!!!
-        TRANSFER_UPDATE(materials, materials, g_renderer.geometry.materials.maxsize, g_renderer.geometry.materials.size, materials, Materials, FALSE);
-        TRANSFER_UPDATE(lights, lights, g_renderer.geometry.lights.maxsize, g_renderer.geometry.lights.size, lights, Lights, FALSE);
-        TRANSFER_UPDATE(simulation, sim_size, SimSize(g_renderer.geometry.fluid), SimSize(g_renderer.geometry.fluid), fluid, Simulation, FALSE);
-        TRANSFER_UPDATE(skins, skins, g_renderer.geometry.skins.maxsize, g_renderer.geometry.skins.size, skins, Skins, FALSE);
-        TRANSFER_UPDATE(poses, poses, g_renderer.geometry.poses.maxsize, g_renderer.geometry.poses.size, poses, Poses, FALSE);
+        //TRANSFER_UPDATE(simulation, sim_size, SimSize(g_renderer.geometry.fluid), SimSize(g_renderer.geometry.fluid), fluid, Simulation, FALSE); TODO: the sampler here
 
         // upload emissives if needed
         if (upload_emissives) {
@@ -413,6 +405,81 @@ void Render() {
         if (!is_transferring) { // TODO: remove the condition!
             // open resource updates
             OpenResourceUpdates();
+
+            if (g_renderer.geometry.changes.update_normals) {
+                g_renderer.geometry.changes.update_normals = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "NormalSSBOIn",
+                    g_renderer.geometry.normals.data,
+                    g_renderer.geometry.normals.size * sizeof(vec4),
+                    g_renderer.geometry.normals.maxsize * sizeof(vec4));
+                FindAndResizeSingleSSBO("TransformedNormalSSBOIn", g_renderer.geometry.normals.maxsize * sizeof(vec4)); // TODO: tbh we can probably actually just SHOULD make this ignore resize if same maxsize durr 
+            }
+
+            if (g_renderer.geometry.changes.update_uvs) {
+                g_renderer.geometry.changes.update_uvs = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "UVSSBOIn",
+                    g_renderer.geometry.uvs.data,
+                    g_renderer.geometry.uvs.size * sizeof(vec2),
+                    g_renderer.geometry.uvs.maxsize * sizeof(vec2));
+            }
+
+            if (g_renderer.geometry.changes.update_vertices) {
+                g_renderer.geometry.changes.update_vertices = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "VertexSSBOIn",
+                    g_renderer.geometry.vertices.data,
+                    g_renderer.geometry.vertices.size * sizeof(vec4),
+                    g_renderer.geometry.vertices.maxsize * sizeof(vec4));
+                FindAndResizeSingleSSBO("TransformedVertexSSBOIn", g_renderer.geometry.vertices.maxsize * sizeof(vec4));
+            }
+
+            if (g_renderer.geometry.changes.update_splats) {
+                g_renderer.geometry.changes.update_splats = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "SplatSourceSSBOIn",
+                    g_renderer.geometry.splats.data,
+                    g_renderer.geometry.splats.size * sizeof(GaussianSplat),
+                    g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
+                FindAndResizeSingleSSBO("SplatSSBOIn", g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
+            }
+
+            if (g_renderer.geometry.changes.update_materials) {
+                g_renderer.geometry.changes.update_materials = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "MaterialSSBOIn",
+                    g_renderer.geometry.materials.data,
+                    g_renderer.geometry.materials.size * sizeof(SurfaceMaterial),
+                    g_renderer.geometry.materials.maxsize * sizeof(SurfaceMaterial));
+            }
+
+            if (g_renderer.geometry.changes.update_lights) {
+                g_renderer.geometry.changes.update_lights = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "LightSSBOIn",
+                    g_renderer.geometry.lights.data,
+                    g_renderer.geometry.lights.size * sizeof(SceneLight),
+                    g_renderer.geometry.lights.maxsize * sizeof(SceneLight));
+            }
+
+            if (g_renderer.geometry.changes.update_skins) {
+                g_renderer.geometry.changes.update_skins = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "SkinSSBOIn",
+                    g_renderer.geometry.skins.data,
+                    g_renderer.geometry.skins.size * sizeof(VertexSkin),
+                    g_renderer.geometry.skins.maxsize * sizeof(VertexSkin));
+            }
+
+            if (g_renderer.geometry.changes.update_poses) {
+                g_renderer.geometry.changes.update_poses = FALSE;
+                FindAndUpdateSingleSSBO(
+                    "PoseSSBOIn",
+                    g_renderer.geometry.poses.data,
+                    g_renderer.geometry.poses.size * sizeof(mat4),
+                    g_renderer.geometry.poses.maxsize * sizeof(mat4));
+            }
 
             if (g_renderer.geometry.changes.update_meshes) { // TODO: there's gotta be an easier way to do this..., maybe bind relations to a resource?
                 g_renderer.geometry.changes.update_meshes = FALSE;

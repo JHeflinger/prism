@@ -9,17 +9,9 @@ BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
 BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array);
 
-BOOL VINIT_Skins(VulkanDataBuffer* skins);
-
-BOOL VINIT_Poses(VulkanDataBuffer* poses);
-
-BOOL VINIT_Lights(VulkanDataBuffer* lights);
-
 BOOL VINIT_Subsurface(VulkanDataBuffer* gsss);
 
 BOOL VINIT_Textures(VulkanDataBuffer* textures);
-
-BOOL VINIT_UVs(VulkanDataBuffer* uvs);
 
 BOOL VINIT_Queue(VkQueue* queue);
 
@@ -47,17 +39,9 @@ BOOL VINIT_RenderContext(VulkanRenderContext* context);
 
 BOOL VINIT_Simulation(VulkanFluidSimulation* vfs);
 
-BOOL VINIT_Normals(VulkanTransformables* normals);
-
-BOOL VINIT_Vertices(VulkanTransformables* vertices);
-
-BOOL VINIT_Splats(VulkanSplats* splats);
-
 BOOL VINIT_Emissives(VulkanDataBuffer* emissives);
 
 BOOL VINIT_Aliases(VulkanDataBuffer* aliases);
-
-BOOL VINIT_Materials(VulkanDataBuffer* materials);
 
 BOOL VINIT_General(VulkanGeneral* general);
 

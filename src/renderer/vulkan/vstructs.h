@@ -195,20 +195,6 @@ typedef struct {
 } VulkanRenderContext;
 
 typedef struct {
-    VulkanDataBuffer mortons;
-    VulkanDataBuffer workhistory;
-    VulkanDataBuffer workoffsets;
-    VulkanDataBuffer indices;
-    VulkanDataBuffer mortonswap;
-    VulkanDataBuffer indexswap;
-    VulkanDataBuffer boundingboxes;
-    VulkanDataBuffer nodes;
-    VulkanDataBuffer flatnodes;
-    VulkanDataBuffer buckets;
-    VulkanDataBuffer meshlinks;
-} VulkanBVH;
-
-typedef struct {
     VulkanImage image;
     VkSampler sampler;
 } VulkanImageSampler;
@@ -218,29 +204,9 @@ typedef struct {
 } VulkanFluidSimulation;
 
 typedef struct {
-    VulkanDataBuffer original;
-    VulkanDataBuffer transformed;
-} VulkanTransformables;
-
-typedef struct {
-    VulkanDataBuffer original;
-    VulkanDataBuffer transformed;
-} VulkanSplats;
-
-typedef struct {
-    VulkanBVH bvh;
-    VulkanTransformables normals;
-    VulkanTransformables vertices;
-    VulkanDataBuffer uvs;
-    VulkanDataBuffer triangles;
-    VulkanSplats splats;
     VulkanDataBuffer emissives;
     VulkanDataBuffer aliases;
-    VulkanDataBuffer materials;
-    VulkanDataBuffer lights;
     VulkanFluidSimulation fluid;
-    VulkanDataBuffer poses;
-    VulkanDataBuffer skins;
     VulkanDataBuffer gsss;
     VulkanDataBuffer textures;
 } VulkanGeometry;

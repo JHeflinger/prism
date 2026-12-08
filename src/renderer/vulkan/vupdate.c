@@ -107,41 +107,6 @@ void VUPDT_Simulation(VulkanFluidSimulation* vfs) {
         VK_FORMAT_R32_SFLOAT);
 }
 
-void VUPDT_Skins(VulkanDataBuffer* skins) {
-    UploadSceneList(RawRendererRef()->geometry.skins.data, sizeof(VertexSkin), RawRendererRef()->geometry.skins.size,
-        RawRendererRef()->geometry.skins.maxsize, skins->buffer, TRANSFER_ACQUIRE_SKINS);
-}
-
-void VUPDT_Poses(VulkanDataBuffer* poses) {
-    UploadSceneList(RawRendererRef()->geometry.poses.data, sizeof(mat4), RawRendererRef()->geometry.poses.size,
-        RawRendererRef()->geometry.poses.maxsize, poses->buffer, TRANSFER_ACQUIRE_POSES);
-}
-
-void VUPDT_Lights(VulkanDataBuffer* lights) {
-    UploadSceneList(RawRendererRef()->geometry.lights.data, sizeof(SceneLight), RawRendererRef()->geometry.lights.size,
-        RawRendererRef()->geometry.lights.maxsize, lights->buffer, TRANSFER_ACQUIRE_LIGHTS);
-}
-
-void VUPDT_Normals(VulkanTransformables* normals) {
-    UploadSceneList(RawRendererRef()->geometry.normals.data, sizeof(vec4), RawRendererRef()->geometry.normals.size,
-        RawRendererRef()->geometry.normals.maxsize, normals->original.buffer, TRANSFER_ACQUIRE_NORMALS);
-}
-
-void VUPDT_UVs(VulkanDataBuffer* uvs) {
-    UploadSceneList(RawRendererRef()->geometry.uvs.data, sizeof(vec2), RawRendererRef()->geometry.uvs.size,
-        RawRendererRef()->geometry.uvs.maxsize, uvs->buffer, TRANSFER_ACQUIRE_UVS);
-}
-
-void VUPDT_Vertices(VulkanTransformables* vertices) {
-    UploadSceneList(RawRendererRef()->geometry.vertices.data, sizeof(vec4), RawRendererRef()->geometry.vertices.size,
-        RawRendererRef()->geometry.vertices.maxsize, vertices->original.buffer, TRANSFER_ACQUIRE_VERTICES);
-}
-
-void VUPDT_Splats(VulkanSplats* splats) {
-    UploadSceneList(RawRendererRef()->geometry.splats.data, sizeof(GaussianSplat), RawRendererRef()->geometry.splats.size,
-        RawRendererRef()->geometry.splats.maxsize, splats->original.buffer, TRANSFER_ACQUIRE_SPLATS);
-}
-
 void VUPDT_Emissives(VulkanDataBuffer* emissives) {
     UploadSceneList(RawRendererRef()->geometry.emissives.data, sizeof(TriangleID), RawRendererRef()->geometry.emissives.size,
         RawRendererRef()->geometry.emissives.maxsize, emissives->buffer, TRANSFER_ACQUIRE_EMISSIVES);
@@ -150,11 +115,6 @@ void VUPDT_Emissives(VulkanDataBuffer* emissives) {
 void VUPDT_Aliases(VulkanDataBuffer* aliases) {
     UploadSceneList(RawRendererRef()->geometry.aliases.data, sizeof(EmissionAlias), RawRendererRef()->geometry.aliases.size,
         RawRendererRef()->geometry.aliases.maxsize, aliases->buffer, TRANSFER_ACQUIRE_ALIASES);
-}
-
-void VUPDT_Materials(VulkanDataBuffer* materials) {
-    UploadSceneList(RawRendererRef()->geometry.materials.data, sizeof(SurfaceMaterial), RawRendererRef()->geometry.materials.size,
-        RawRendererRef()->geometry.materials.maxsize, materials->buffer, TRANSFER_ACQUIRE_MATERIALS);
 }
 
 void VUPDT_RecordCommand(VkCommandBuffer command) {
@@ -181,16 +141,8 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
                         .size                = VK_WHOLE_SIZE \
                     }; \
                 }
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_VERTICES, RawRendererRef()->vulkan.core.geometry.vertices.original.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_MATERIALS, RawRendererRef()->vulkan.core.geometry.materials.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_LIGHTS, RawRendererRef()->vulkan.core.geometry.lights.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_EMISSIVES, RawRendererRef()->vulkan.core.geometry.emissives.buffer)
             MAYBE_ACQUIRE(TRANSFER_ACQUIRE_ALIASES, RawRendererRef()->vulkan.core.geometry.aliases.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_SPLATS, RawRendererRef()->vulkan.core.geometry.splats.original.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_NORMALS, RawRendererRef()->vulkan.core.geometry.normals.original.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_POSES, RawRendererRef()->vulkan.core.geometry.poses.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_SKINS, RawRendererRef()->vulkan.core.geometry.skins.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_UVS, RawRendererRef()->vulkan.core.geometry.uvs.buffer)
             #undef MAYBE_ACQUIRE
             if (count > 0) vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, count, barriers, 0, NULL);
         }

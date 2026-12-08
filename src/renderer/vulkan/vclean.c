@@ -17,36 +17,9 @@ void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_clear(shaders);
 }
 
-void VCLEAN_Skins(VulkanDataBuffer* skins) {
-    VUTIL_DestroyBuffer(*skins);
-}
-
-void VCLEAN_Poses(VulkanDataBuffer* poses) {
-    VUTIL_DestroyBuffer(*poses);
-}
-
-void VCLEAN_Lights(VulkanDataBuffer* lights) {
-    VUTIL_DestroyBuffer(*lights);
-}
-
 void VCLEAN_Simulation(VulkanFluidSimulation* vfs) {
     VUTIL_DestroyImage(vfs->density.image);
     vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, vfs->density.sampler, NULL);
-}
-
-void VCLEAN_Normals(VulkanTransformables* normals) {
-    VUTIL_DestroyBuffer(normals->original);
-    VUTIL_DestroyBuffer(normals->transformed);
-}
-
-void VCLEAN_Vertices(VulkanTransformables* vertices) {
-    VUTIL_DestroyBuffer(vertices->original);
-    VUTIL_DestroyBuffer(vertices->transformed);
-}
-
-void VCLEAN_Splats(VulkanSplats* splats) {
-    VUTIL_DestroyBuffer(splats->original);
-    VUTIL_DestroyBuffer(splats->transformed);
 }
 
 void VCLEAN_Emissives(VulkanDataBuffer* emissives) {
@@ -57,16 +30,8 @@ void VCLEAN_Aliases(VulkanDataBuffer* aliases) {
     VUTIL_DestroyBuffer(*aliases);
 }
 
-void VCLEAN_Materials(VulkanDataBuffer* materials) {
-    VUTIL_DestroyBuffer(*materials);
-}
-
 void VCLEAN_Subsurface(VulkanDataBuffer* gsss) {
     VUTIL_DestroyBuffer(*gsss);
-}
-
-void VCLEAN_UVs(VulkanDataBuffer* uvs) {
-    VUTIL_DestroyBuffer(*uvs);
 }
 
 void VCLEAN_Textures(VulkanDataBuffer* textures) {
@@ -74,17 +39,9 @@ void VCLEAN_Textures(VulkanDataBuffer* textures) {
 }
 
 void VCLEAN_Geometry(VulkanGeometry* geometry) {
-    VCLEAN_Normals(&(geometry->normals));
-    VCLEAN_Vertices(&(geometry->vertices));
-    VCLEAN_UVs(&(geometry->uvs));
-    VCLEAN_Splats(&(geometry->splats));
     VCLEAN_Emissives(&(geometry->emissives));
     VCLEAN_Aliases(&(geometry->aliases));
-    VCLEAN_Materials(&(geometry->materials));
-    VCLEAN_Lights(&(geometry->lights));
     VCLEAN_Simulation(&(geometry->fluid));
-    VCLEAN_Poses(&(geometry->poses));
-    VCLEAN_Skins(&(geometry->skins));
     VCLEAN_Subsurface(&(geometry->gsss));
     VCLEAN_Textures(&(geometry->textures));
 }

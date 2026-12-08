@@ -7,27 +7,11 @@ void VUPDT_Subsurface(VulkanDataBuffer* gsss);
 
 void VUPDT_Textures(VulkanDataBuffer* textures);
 
-void VUPDT_UVs(VulkanDataBuffer* uvs);
-
 void VUPDT_Simulation(VulkanFluidSimulation* vfs);
-
-void VUPDT_Skins(VulkanDataBuffer* skins);
-
-void VUPDT_Poses(VulkanDataBuffer* poses);
-
-void VUPDT_Lights(VulkanDataBuffer* lights);
-
-void VUPDT_Normals(VulkanTransformables* normals);
-
-void VUPDT_Vertices(VulkanTransformables* vertices);
-
-void VUPDT_Splats(VulkanSplats* splats);
 
 void VUPDT_Emissives(VulkanDataBuffer* emissives);
 
 void VUPDT_Aliases(VulkanDataBuffer* aliases);
-
-void VUPDT_Materials(VulkanDataBuffer* materials);
 
 void VUPDT_RecordCommand(VkCommandBuffer command);
 

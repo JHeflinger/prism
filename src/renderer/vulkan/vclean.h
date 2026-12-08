@@ -7,31 +7,15 @@ void VCLEAN_Resources();
 
 void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
-void VCLEAN_Skins(VulkanDataBuffer* skins);
-
-void VCLEAN_Poses(VulkanDataBuffer* poses);
-
-void VCLEAN_Lights(VulkanDataBuffer* lights);
-
 void VCLEAN_Subsurface(VulkanDataBuffer* gsss);
 
 void VCLEAN_Textures(VulkanDataBuffer* textures);
 
-void VCLEAN_UVs(VulkanDataBuffer* uvs);
-
 void VCLEAN_Simulation(VulkanFluidSimulation* vfs);
-
-void VCLEAN_Normals(VulkanTransformables* normals);
-
-void VCLEAN_Vertices(VulkanTransformables* vertices);
-
-void VCLEAN_Splats(VulkanSplats* splats);
 
 void VCLEAN_Emissives(VulkanDataBuffer* emissives);
 
 void VCLEAN_Aliases(VulkanDataBuffer* aliases);
-
-void VCLEAN_Materials(VulkanDataBuffer* materials);
 
 void VCLEAN_Geometry(VulkanGeometry* geometry);
 

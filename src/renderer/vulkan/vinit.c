@@ -19,6 +19,17 @@ BOOL VINIT_Resources() {
     RegisterReadingImage("outputImage", RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, RGBAUN8IMAGE);
     RegisterWriteSingleSSBO("TransformsSSBOIn", 0);
     RegisterWriteSingleSSBO("TriangleSSBOIn", 0);
+    RegisterWriteSingleSSBO("NormalSSBOIn", 0);
+    RegisterWriteSingleSSBO("UVSSBOIn", 0);
+    RegisterWriteSingleSSBO("VertexSSBOIn", 0);
+    RegisterWriteSingleSSBO("SplatSourceSSBOIn", 0);
+    RegisterWriteSingleSSBO("MaterialSSBOIn", 0);
+    RegisterWriteSingleSSBO("LightSSBOIn", 0);
+    RegisterWriteSingleSSBO("SkinSSBOIn", 0);
+    RegisterWriteSingleSSBO("PoseSSBOIn", 0);
+    RegisterSingleSSBO("TransformedNormalSSBOIn", 0);
+    RegisterSingleSSBO("TransformedVertexSSBOIn", 0);
+    RegisterSingleSSBO("SplatSSBOIn", 0);
     RegisterSingleSSBO("WorkGroupHistorySSBOIn", 0);
     RegisterSingleSSBO("WorkGroupOffsetSSBOIn", 0);
     RegisterSingleSSBO("MortonSSBOIn", 0);
@@ -95,24 +106,6 @@ BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array) {
 	return TRUE;
 }
 
-BOOL VINIT_Skins(VulkanDataBuffer* skins) {
-    VUTIL_CreateStorageBuffer(sizeof(VertexSkin) * RawRendererRef()->geometry.skins.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, skins);
-    VUPDT_Skins(skins);
-    return TRUE;
-}
-
-BOOL VINIT_Poses(VulkanDataBuffer* poses) {
-    VUTIL_CreateStorageBuffer(sizeof(mat4) * RawRendererRef()->geometry.poses.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, poses);
-    VUPDT_Poses(poses);
-    return TRUE;
-}
-
-BOOL VINIT_Lights(VulkanDataBuffer* lights) {
-    VUTIL_CreateStorageBuffer(sizeof(SceneLight) * RawRendererRef()->geometry.lights.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, lights);
-    VUPDT_Lights(lights);
-    return TRUE;
-}
-
 BOOL VINIT_Subsurface(VulkanDataBuffer* gsss) {
     VUTIL_CreateStorageBuffer(sizeof(uint32_t) * RawRendererRef()->geometry.gsss.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, gsss);
     VUPDT_Subsurface(gsss);
@@ -126,12 +119,6 @@ BOOL VINIT_Textures(VulkanDataBuffer* textures) {
         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
         textures);
     VUPDT_Textures(textures);
-    return TRUE;
-}
-
-BOOL VINIT_UVs(VulkanDataBuffer* uvs) {
-    VUTIL_CreateStorageBuffer(sizeof(vec2) * RawRendererRef()->geometry.uvs.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, uvs);
-    VUPDT_UVs(uvs);
     return TRUE;
 }
 
@@ -464,30 +451,6 @@ BOOL VINIT_Simulation(VulkanFluidSimulation* vfs) {
     return TRUE;
 }
 
-BOOL VINIT_Normals(VulkanTransformables* normals) {
-    size_t arrsize = sizeof(vec4) * RawRendererRef()->geometry.normals.maxsize;
-    VUTIL_CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(normals->original));
-    VUTIL_CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(normals->transformed));
-    VUPDT_Normals(normals);
-    return TRUE;
-}
-
-BOOL VINIT_Vertices(VulkanTransformables* vertices) {
-    size_t arrsize = sizeof(vec4) * RawRendererRef()->geometry.vertices.maxsize;
-    VUTIL_CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(vertices->original));
-    VUTIL_CreateStorageBuffer(arrsize, 0, &(vertices->transformed));
-    VUPDT_Vertices(vertices);
-    return TRUE;
-}
-
-BOOL VINIT_Splats(VulkanSplats* splats) {
-    size_t arrsize = sizeof(GaussianSplat) * RawRendererRef()->geometry.splats.maxsize;
-    VUTIL_CreateStorageBuffer(arrsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(splats->original));
-    VUTIL_CreateStorageBuffer(arrsize, 0, &(splats->transformed));
-    VUPDT_Splats(splats);
-    return TRUE;
-}
-
 BOOL VINIT_Emissives(VulkanDataBuffer* emissives) {
     VUTIL_CreateStorageBuffer(sizeof(TriangleID) * RawRendererRef()->geometry.emissives.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, emissives);
     VUPDT_Emissives(emissives);
@@ -497,12 +460,6 @@ BOOL VINIT_Emissives(VulkanDataBuffer* emissives) {
 BOOL VINIT_Aliases(VulkanDataBuffer* aliases) {
     VUTIL_CreateStorageBuffer(sizeof(EmissionAlias) * RawRendererRef()->geometry.aliases.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, aliases);
     VUPDT_Aliases(aliases);
-    return TRUE;
-}
-
-BOOL VINIT_Materials(VulkanDataBuffer* materials) {
-    VUTIL_CreateStorageBuffer(sizeof(SurfaceMaterial) * RawRendererRef()->geometry.materials.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, materials);
-    VUPDT_Materials(materials);
     return TRUE;
 }
 
@@ -649,17 +606,9 @@ BOOL VINIT_General(VulkanGeneral* general) {
 }
 
 BOOL VINIT_Geometry(VulkanGeometry* geometry) {
-    if (!VINIT_Normals(&(geometry->normals))) return FALSE;
-    if (!VINIT_Vertices(&(geometry->vertices))) return FALSE;
-    if (!VINIT_UVs(&(geometry->uvs))) return FALSE;
-	if (!VINIT_Splats(&(geometry->splats))) return FALSE;
 	if (!VINIT_Emissives(&(geometry->emissives))) return FALSE;
 	if (!VINIT_Aliases(&(geometry->aliases))) return FALSE;
-	if (!VINIT_Materials(&(geometry->materials))) return FALSE;
-	if (!VINIT_Lights(&(geometry->lights))) return FALSE;
 	if (!VINIT_Simulation(&(geometry->fluid))) return FALSE;
-	if (!VINIT_Poses(&(geometry->poses))) return FALSE;
-	if (!VINIT_Skins(&(geometry->skins))) return FALSE;
 	if (!VINIT_Subsurface(&(geometry->gsss))) return FALSE;
 	if (!VINIT_Textures(&(geometry->textures))) return FALSE;
     return TRUE;
