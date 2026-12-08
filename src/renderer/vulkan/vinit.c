@@ -12,6 +12,7 @@ BOOL VINIT_Resources() {
     RegisterUniformBuffer("OverlayUniformBufferObject", sizeof(OverlayUniformBufferObject));
     RegisterUniformBuffer("GeometryUniformBufferObject", sizeof(GeometryUniformBufferObject));
     RegisterUniformBuffer("SimulationUniformBufferObject", sizeof(SimulationUniformBufferObject));
+    RegisterImageSampler3D("densityImage", 2, 2, 2);
     return TRUE;
 }
 
@@ -774,12 +775,12 @@ BOOL VINIT_Metadata(VulkanMetadata* metadata) {
 
 BOOL VINIT_Core(VulkanCore* core) {
 	if (!VINIT_General(&(core->general))) return FALSE;
-    if (!VINIT_Resources()) return FALSE;
-	if (!VINIT_Shaders(&(core->shaders))) return FALSE;
     if (!VINIT_Transfer(&(core->transfer))) return FALSE;
 	if (!VINIT_Scheduler(&(core->scheduler))) return FALSE;
 	if (!VINIT_Geometry(&(core->geometry))) return FALSE;
 	if (!VINIT_Bridge(core->bridge)) return FALSE;
+    if (!VINIT_Resources()) return FALSE;
+	if (!VINIT_Shaders(&(core->shaders))) return FALSE;
 	if (!VINIT_RenderContext(&(core->context))) return FALSE;
     return TRUE;
 }

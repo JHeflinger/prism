@@ -15,7 +15,11 @@ typedef struct {
     VulkanResourceType type;
     VulkanDataBuffer buffers[CPUSWAP_LENGTH];
     VulkanResourceMapping mapped[CPUSWAP_LENGTH];
+    VulkanImageSampler sampler;
     size_t size;
+    size_t w;
+    size_t l;
+    size_t h;
 } AbstractedResource;
 
 DECLARE_ARRLIST(AbstractedResource);
@@ -39,7 +43,7 @@ static HASHMAP_ResourceMap g_resource_mapping = { 0 };
 static ARRLIST_AbstractedResource g_resources = { 0 };
 
 VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size) {
-    EZ_ASSERT(size != 0, "Cannot register \"%s\" - nozero-size uniform buffers allowed", name);
+    EZ_ASSERT(size != 0, "Cannot register \"%s\" - no zero-size uniform buffers allowed", name);
     if (ResourceExists(name)) {
         logerror("Unable to register uniform buffer \"%s\" - a resource has already been registered under that name!", name);
         return FindResource(name);
@@ -57,6 +61,33 @@ VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size) {
             0, size, 0, &(ar.mapped[i]));
     }
     ar.size = size;
+    ARRLIST_AbstractedResource_add(&g_resources, ar);
+    HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    return g_resources.size - 1;
+}
+
+VulkanResourceHandle RegisterImageSampler3D(const char* name, size_t w, size_t l, size_t h) {
+    AbstractedResource ar = { 0 };
+    ar.size = w * l * h;
+    EZ_ASSERT(ar.size != 0, "Cannot register \"%s\" - no zero-size image samplers allowed", name);
+    if (ResourceExists(name)) {
+        logerror("Unable to register 3D image sampler \"%s\" - a resource has already been registered under that name!", name);
+        return FindResource(name);
+    }
+    ar.type = IMAGE_SAMPLER;
+    ar.w = w;
+    ar.l = l;
+    ar.h = h;
+    VUTIL_CreateImage3D(
+        w, l, h, 1,
+        VK_SAMPLE_COUNT_1_BIT,
+        VK_FORMAT_R32_SFLOAT,
+        VK_IMAGE_TILING_OPTIMAL,
+        VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+        VK_IMAGE_ASPECT_COLOR_BIT,
+        &(ar.sampler.image));
+    ar.sampler.sampler = VUTIL_CreateSampler3D();
     ARRLIST_AbstractedResource_add(&g_resources, ar);
     HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
     return g_resources.size - 1;
@@ -98,6 +129,7 @@ VulkanDataBuffer* FindResourceBuffers(const char* name) {
 
 VulkanDataBuffer* ResourceBuffers(VulkanResourceHandle handle) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == UNIFORM_BUFFER, "Only uniform buffers have buffers available, \"%u\" is not a uniform buffer!", handle);
     return g_resources.data[handle].buffers;
 }
 
@@ -113,7 +145,31 @@ BOOL FindAndWriteUniformBuffer(const char* name, void* src, size_t frame) {
 void WriteUniformBuffer(VulkanResourceHandle handle, void* src, size_t frame) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(frame < CPUSWAP_LENGTH, "Invalid frame: %d, cannot write to a frame past the existing ones in flight: %d", (int)frame, CPUSWAP_LENGTH);
+    EZ_ASSERT(g_resources.data[handle].type == UNIFORM_BUFFER, "Cannot write to resource \"%u\", it is not a uniform buffer!", handle);
     memcpy(ResourceMappings(handle)[frame], src, g_resources.data[handle].size);
+}
+
+BOOL FindAndWriteImageSampler3D(const char* name, void* src, size_t w, size_t l, size_t h) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find sampler for resource \"%s\" - are you sure it has been registered?", name);
+        return FALSE;
+    }
+    WriteImageSampler3D(FindResource(name), src, w, l, h);
+    return TRUE;
+}
+
+void WriteImageSampler3D(VulkanResourceHandle handle, void* src, size_t w, size_t l, size_t h) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == IMAGE_SAMPLER, "Cannot write to resource \"%u\", it is not an image sampler!", handle);
+    EZ_ASSERT(w*l*h != 0, "Cannot write to sample %d, image sampler cannot be of size zero!", (int)handle);
+    AbstractedResource ar = g_resources.data[handle];
+    if (ar.w != w || ar.l != l || ar.h != h) {
+        VUTIL_DestroyImage(ar.sampler.image);
+        vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, ar.sampler.sampler, NULL);
+        // TODO: uhh idk actually now
+    }
+    VUTIL_UploadImage3D(&(ar.sampler.image), src, w, h, l, VK_FORMAT_R32_SFLOAT);
+    g_resources.data[handle] = ar;
 }
 
 void DestroyVulkanResources() {
@@ -124,11 +180,14 @@ void DestroyVulkanResources() {
                 case UNIFORM_BUFFER: {
                     VUTIL_DestroyBuffer(ar.buffers[j]);
                 } break;
+                case IMAGE_SAMPLER: if (j == 0) {
+                    VUTIL_DestroyImage(ar.sampler.image);
+                    vkDestroySampler(RawRendererRef()->vulkan.core.general.interface, ar.sampler.sampler, NULL);
+                } break;
                 default: break;
             }
         }
     }
     ARRLIST_AbstractedResource_clear(&g_resources);
     HASHMAP_ResourceMap_clear(&g_resource_mapping);
-    EZ_INFO("cleaned");
 }

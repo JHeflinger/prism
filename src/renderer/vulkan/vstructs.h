@@ -251,10 +251,6 @@ typedef struct {
     VulkanDataBuffer textures;
 } VulkanGeometry;
 
-typedef struct {
-    VulkanImage image;
-} VulkanTarget;
-
 typedef enum {
 	UNIFORM_BUFFER = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
 	STORAGE_BUFFER = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -302,7 +298,6 @@ typedef struct {
     VulkanRenderContext context;
     VulkanDataBuffer bridge[CPUSWAP_LENGTH];
     VulkanScheduler scheduler;
-    VulkanTarget target;
     VulkanTransfer transfer;
 } VulkanCore;
 

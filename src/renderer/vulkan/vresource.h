@@ -10,6 +10,8 @@ typedef void* VulkanResourceMapping;
 
 VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size);
 
+VulkanResourceHandle RegisterImageSampler3D(const char* name, size_t w, size_t l, size_t h);
+
 BOOL ResourceExists(const char* name);
 
 VulkanResourceHandle FindResource(const char* name);
@@ -25,6 +27,10 @@ VulkanDataBuffer* ResourceBuffers(VulkanResourceHandle handle);
 BOOL FindAndWriteUniformBuffer(const char* name, void* src, size_t frame);
 
 void WriteUniformBuffer(VulkanResourceHandle handle, void* src, size_t frame);
+
+BOOL FindAndWriteImageSampler3D(const char* name, void* src, size_t w, size_t l, size_t h);
+
+void WriteImageSampler3D(VulkanResourceHandle handle, void* src, size_t w, size_t l, size_t h);
 
 void DestroyVulkanResources();
 
