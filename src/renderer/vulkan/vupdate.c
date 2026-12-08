@@ -337,7 +337,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         imgBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
         imgBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         imgBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        imgBarrier.image = RawRendererRef()->vulkan.core.context.targets[RawRendererRef()->swapchain.index].image;
+        imgBarrier.image = FindResourceImages("outputImage")[RawRendererRef()->swapchain.index].image;
         imgBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
         imgBarrier.subresourceRange.baseMipLevel = 0;
         imgBarrier.subresourceRange.levelCount = 1;
@@ -360,7 +360,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         region.imageExtent = (VkExtent3D){ RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, 1 };
         vkCmdCopyImageToBuffer(
             command,
-            RawRendererRef()->vulkan.core.context.targets[RawRendererRef()->swapchain.index].image,
+            FindResourceImages("outputImage")[RawRendererRef()->swapchain.index].image,
             VK_IMAGE_LAYOUT_GENERAL, RawRendererRef()->vulkan.core.bridge[RawRendererRef()->swapchain.index].buffer, 1, &region);
     }
 

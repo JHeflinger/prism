@@ -16,6 +16,7 @@ BOOL VINIT_Resources() {
     RegisterStorageImage("gbufferImage", RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, RGBASF32IMAGE);
     RegisterStorageImage("denoiseImageA", RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, RGBASF16IMAGE);
     RegisterStorageImage("denoiseImageB", RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, RGBASF16IMAGE);
+    RegisterReadingImage("outputImage", RawRendererRef()->dimensions.x, RawRendererRef()->dimensions.y, RGBAUN8IMAGE);
 
     RegisterImageSampler3D("densityImage", 2, 2, 2);
     return TRUE;
@@ -433,7 +434,6 @@ BOOL VINIT_OverlayBridge(VulkanDataBuffer* bridges) {
 }
 
 BOOL VINIT_RenderContext(VulkanRenderContext* context) {
-	if (!VINIT_Targets(context->targets)) return FALSE;
 	if (!VINIT_RenderData(&(context->renderdata))) return FALSE;
 	if (!VINIT_Pipeline(&(context->pipeline))) return FALSE;
     return TRUE;
@@ -523,29 +523,6 @@ BOOL VINIT_Aliases(VulkanDataBuffer* aliases) {
 BOOL VINIT_Materials(VulkanDataBuffer* materials) {
     VUTIL_CreateStorageBuffer(sizeof(SurfaceMaterial) * RawRendererRef()->geometry.materials.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, materials);
     VUPDT_Materials(materials);
-    return TRUE;
-}
-
-BOOL VINIT_Targets(VulkanImage* targets_arr) {
-    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        VUTIL_CreateImage(
-            RawRendererRef()->dimensions.x,
-            RawRendererRef()->dimensions.y,
-            1,
-            VK_SAMPLE_COUNT_1_BIT,
-            VK_FORMAT_R8G8B8A8_UNORM,
-            VK_IMAGE_TILING_OPTIMAL,
-            VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-            VK_IMAGE_ASPECT_COLOR_BIT,
-            &(targets_arr[i]));
-        VUTIL_TransitionImageLayout(
-            targets_arr[i].image,
-            VK_FORMAT_R8G8B8A8_UNORM,
-            VK_IMAGE_LAYOUT_UNDEFINED,
-            VK_IMAGE_LAYOUT_GENERAL,
-            1);
-    }
     return TRUE;
 }
 

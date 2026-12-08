@@ -14,6 +14,8 @@ VulkanResourceHandle RegisterImageSampler3D(const char* name, size_t w, size_t l
 
 VulkanResourceHandle RegisterStorageImage(const char* name, size_t w, size_t h, VulkanImageFormat format);
 
+VulkanResourceHandle RegisterReadingImage(const char* name, size_t w, size_t h, VulkanImageFormat format);
+
 BOOL ResourceExists(const char* name);
 
 VulkanResourceHandle FindResource(const char* name);
@@ -38,9 +40,9 @@ BOOL FindAndWriteImageSampler3D(const char* name, void* src, size_t w, size_t l,
 
 void WriteImageSampler3D(VulkanResourceHandle handle, void* src, size_t w, size_t l, size_t h);
 
-BOOL FindAndResizeStorageImage(const char* name, size_t w, size_t h);
+BOOL FindAndResizeImage(const char* name, size_t w, size_t h);
 
-void ResizeStorageImage(VulkanResourceHandle handle, size_t w, size_t h);
+void ResizeImage(VulkanResourceHandle handle, size_t w, size_t h);
 
 void DestroyVulkanResources();
 

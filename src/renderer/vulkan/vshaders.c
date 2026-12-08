@@ -149,7 +149,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_IMAGE,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.targets[i].view)
+				&(FindResourceImages("outputImage")[i].view)
 			},
 			(SchrodingSize) { (SchrodingRef) { 0 }, 0, 0 }, usage
 		};

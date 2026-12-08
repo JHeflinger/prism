@@ -192,7 +192,6 @@ typedef struct {
 typedef struct {
     VulkanPipeline pipeline;
     VulkanRenderData renderdata;
-    VulkanImage targets[CPUSWAP_LENGTH];
 } VulkanRenderContext;
 
 typedef struct {
@@ -256,7 +255,8 @@ typedef enum {
 
 typedef enum {
     RGBASF32IMAGE = VK_FORMAT_R32G32B32A32_SFLOAT,
-    RGBASF16IMAGE = VK_FORMAT_R16G16B16A16_SFLOAT
+    RGBASF16IMAGE = VK_FORMAT_R16G16B16A16_SFLOAT,
+    RGBAUN8IMAGE = VK_FORMAT_R8G8B8A8_UNORM,
 } VulkanImageFormat;
 
 typedef enum {

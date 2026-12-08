@@ -65,8 +65,6 @@ BOOL VINIT_Aliases(VulkanDataBuffer* aliases);
 
 BOOL VINIT_Materials(VulkanDataBuffer* materials);
 
-BOOL VINIT_Targets(VulkanImage* targets_arr);
-
 BOOL VINIT_General(VulkanGeneral* general);
 
 BOOL VINIT_Geometry(VulkanGeometry* geometry);
