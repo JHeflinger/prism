@@ -150,11 +150,9 @@ typedef struct {
 } VulkanPushConstants;
 
 typedef struct {
-    VulkanDataBuffer objects[CPUSWAP_LENGTH];
     VulkanDataBuffer overlay_objects[CPUSWAP_LENGTH];
     VulkanDataBuffer geometry_objects[CPUSWAP_LENGTH];
     VulkanDataBuffer simulation_objects[CPUSWAP_LENGTH];
-    void* mapped[CPUSWAP_LENGTH];
     void* overlay_mapped[CPUSWAP_LENGTH];
     void* geometry_mapped[CPUSWAP_LENGTH];
     void* simulation_mapped[CPUSWAP_LENGTH];

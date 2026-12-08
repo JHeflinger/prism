@@ -1,4 +1,5 @@
 #include "vshaders.h"
+#include "renderer/vulkan/vresource.h"
 #include "renderer/renderer.h"
 #include <easymemory.h>
 #include <easyobjects.h>
@@ -43,7 +44,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			UNIFORM_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.renderdata.ubos.objects[i].buffer)
+				&(FindResourceBuffers("UniformBufferObject")[i].buffer)
 			},
 			(SchrodingSize) {
 				(SchrodingRef) {

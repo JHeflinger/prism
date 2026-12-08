@@ -1,9 +1,7 @@
 #ifndef VRESOURCE_H
 #define VRESOURCE_H
 
-#include <easybool.h>
-#include <stdint.h>
-#include <stddef.h>
+#include "renderer/vulkan/vstructs.h"
 
 typedef uint32_t VulkanResourceHandle;
 typedef void* VulkanResourceMapping;
@@ -16,9 +14,17 @@ BOOL ResourceExists(const char* name);
 
 VulkanResourceHandle FindResource(const char* name);
 
-VulkanResourceMapping* FindResouceMappings(const char* name);
+VulkanResourceMapping* FindResourceMappings(const char* name);
 
 VulkanResourceMapping* ResourceMappings(VulkanResourceHandle handle);
+
+VulkanDataBuffer* FindResourceBuffers(const char* name);
+
+VulkanDataBuffer* ResourceBuffers(VulkanResourceHandle handle);
+
+BOOL FindAndWriteUniformBuffer(const char* name, void* src, size_t frame);
+
+void WriteUniformBuffer(VulkanResourceHandle handle, void* src, size_t frame);
 
 void DestroyVulkanResources();
 

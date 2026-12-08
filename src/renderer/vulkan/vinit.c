@@ -180,11 +180,6 @@ BOOL VINIT_Syncro(VulkanSyncro* syncro) {
 BOOL VINIT_UniformBuffers(UBOArray* ubos) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_CreateBuffer(
-            sizeof(UniformBufferObject),
-            VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-            &(ubos->objects[i]));
-        VUTIL_CreateBuffer(
             sizeof(OverlayUniformBufferObject),
             VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
@@ -199,10 +194,6 @@ BOOL VINIT_UniformBuffers(UBOArray* ubos) {
             VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
             &(ubos->simulation_objects[i]));
-        vkMapMemory(
-            RawRendererRef()->vulkan.core.general.interface,
-            ubos->objects[i].memory,
-            0, sizeof(UniformBufferObject), 0, &(ubos->mapped[i]));
         vkMapMemory(
             RawRendererRef()->vulkan.core.general.interface,
             ubos->overlay_objects[i].memory,
@@ -813,8 +804,9 @@ BOOL VINIT_Metadata(VulkanMetadata* metadata) {
 }
 
 BOOL VINIT_Core(VulkanCore* core) {
-	if (!VINIT_Shaders(&(core->shaders))) return FALSE;
 	if (!VINIT_General(&(core->general))) return FALSE;
+    if (!VINIT_Resources()) return FALSE;
+	if (!VINIT_Shaders(&(core->shaders))) return FALSE;
     if (!VINIT_Transfer(&(core->transfer))) return FALSE;
 	if (!VINIT_Scheduler(&(core->scheduler))) return FALSE;
 	if (!VINIT_Geometry(&(core->geometry))) return FALSE;
@@ -826,6 +818,5 @@ BOOL VINIT_Core(VulkanCore* core) {
 BOOL VINIT_Vulkan(VulkanObject* vulkan) {
 	if (!VINIT_Metadata(&(vulkan->metadata))) return FALSE;
 	if (!VINIT_Core(&(vulkan->core))) return FALSE;
-    if (!VINIT_Resources()) return FALSE;
     return TRUE;
 }

@@ -2,6 +2,7 @@
 #include <easylogger.h>
 #include <util/logger.h>
 #include "ui/panels/recording.h"
+#include "renderer/vulkan/vresource.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/vulkan/vinit.h"
 #include "renderer/vulkan/vclean.h"
@@ -558,7 +559,7 @@ void VUPDT_UniformBuffers(UBOArray* ubos) {
         ubo.sssplats = (uint32_t)RendererCamera()->config.gsssenabled;
         ubo.sssexitlight = (uint32_t)RendererCamera()->config.exitsss;
         ubo.meshes = (uint32_t)RawRendererRef()->geometry.meshes.size;
-        memcpy(ubos->mapped[RawRendererRef()->swapchain.index], &ubo, sizeof(UniformBufferObject));
+        FindAndWriteUniformBuffer("UniformBufferObject", &ubo, RawRendererRef()->swapchain.index);
     }
 
     // overlay uniform buffer

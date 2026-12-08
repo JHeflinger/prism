@@ -1,9 +1,10 @@
 #include "vclean.h"
+#include "renderer/vulkan/vresource.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/renderer.h"
 
 void VCLEAN_Resources() {
-
+    DestroyVulkanResources();
 }
 
 void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
@@ -135,7 +136,6 @@ void VCLEAN_RenderData(VulkanRenderData* renderdata) {
 	    VUTIL_DestroyBuffer(renderdata->overlay_ssbos[i]);
     }
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        VUTIL_DestroyBuffer(renderdata->ubos.objects[i]);
         VUTIL_DestroyBuffer(renderdata->ubos.overlay_objects[i]);
         VUTIL_DestroyBuffer(renderdata->ubos.geometry_objects[i]);
         VUTIL_DestroyBuffer(renderdata->ubos.simulation_objects[i]);
@@ -208,6 +208,6 @@ void VCLEAN_Core(VulkanCore* core) {
 void VCLEAN_Vulkan(VulkanObject* vulkan) {
     vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
     VCLEAN_Metadata(&(vulkan->metadata));
-    VCLEAN_Core(&(vulkan->core));
     VCLEAN_Resources();
+    VCLEAN_Core(&(vulkan->core));
 }
