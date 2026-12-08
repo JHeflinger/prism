@@ -46,13 +46,15 @@ BOOL FindAndResizeImage(const char* name, size_t w, size_t h);
 
 void ResizeImage(VulkanResourceHandle handle, size_t w, size_t h);
 
-BOOL FindAndUpdateSingleSSBO(const char* name, void* src, size_t size, size_t capacity);
+BOOL FindAndUpdateSingleSSBO(const char* name, void* src, size_t fill, size_t capacity);
 
-void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t size, size_t capacity);
+void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_t capacity);
 
 void OpenResourceUpdates();
 
 void CloseResourceUpdates();
+
+void FlushTransferBarriers(VkCommandBuffer command);
 
 void DestroyVulkanResources();
 

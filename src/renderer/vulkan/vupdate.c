@@ -177,7 +177,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
     VulkanFamilyGroup families = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
     if (RawRendererRef()->vulkan.core.transfer.pending) {
         if (families.transfer.value != families.graphics.value) {
-            VkBufferMemoryBarrier barriers[12] = { 0 };
+            VkBufferMemoryBarrier barriers[64] = { 0 };
             uint32_t count = 0;
             #define MAYBE_ACQUIRE(flag, buf) \
                 if (RawRendererRef()->vulkan.core.transfer.pending & (flag)) { \
@@ -208,6 +208,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
         }
         RawRendererRef()->vulkan.core.transfer.pending = 0;
     }
+    FlushTransferBarriers(command);
 
     // bvh configuration
     BOOL queue_update_splats_bvh = FALSE;

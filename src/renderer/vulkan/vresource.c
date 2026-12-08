@@ -8,10 +8,12 @@
 
 #define MAX_RESOURCE_NAME 64
 
+DECLARE_ARRLIST(VkBufferMemoryBarrier);
+IMPL_ARRLIST(VkBufferMemoryBarrier);
 typedef struct {
-    size_t updates;
     BOOL resizing;
     BOOL transferring;
+    ARRLIST_VkBufferMemoryBarrier barriers;
 } ResourceSyncer;
 
 typedef struct {
@@ -21,7 +23,6 @@ typedef struct {
     VulkanImage images[CPUSWAP_LENGTH];
     VulkanImageSampler sampler;
     VulkanDataBuffer single;
-    size_t fill;
     size_t size;
     size_t w;
     size_t l;
@@ -189,7 +190,6 @@ VulkanResourceHandle RegisterWriteSingleSSBO(const char* name, size_t size) {
     AbstractedResource ar = { 0 };
     ar.type = STORAGE_BUFFER;
     ar.size = size;
-    ar.fill = 0;
     ar.writeable = TRUE;
     ar.readable = FALSE;
     ar.multiple = FALSE;
@@ -337,30 +337,47 @@ void ResizeImage(VulkanResourceHandle handle, size_t w, size_t h) {
     }
 }
 
-BOOL FindAndUpdateSingleSSBO(const char* name, void* src, size_t size, size_t capacity) {
+BOOL FindAndUpdateSingleSSBO(const char* name, void* src, size_t fill, size_t capacity) {
     if (!ResourceExists(name)) {
         logerror("Unable to find SSBO for resource \"%s\" - are you sure it has been registered?", name);
         return FALSE;
     }
-    UpdateSingleSSBO(FindResource(name), src, size, capacity);
+    UpdateSingleSSBO(FindResource(name), src, fill, capacity);
     return TRUE;
 }
 
-void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t size, size_t capacity) {
+void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_t capacity) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a single SSBO", handle);
     AbstractedResource* ar = &(g_resources.data[handle]);
     if (capacity != ar->size) {
-
+        ar->size = capacity;
+        if (!g_syncer.resizing) {
+            g_syncer.resizing = TRUE;
+            if (g_syncer.transferring) VUTIL_EndTransferCommands();
+            g_syncer.transferring = TRUE;
+            VUTIL_BeginTransferCommands();
+            vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
+        }
+        VUTIL_DestroyBuffer(ar->single);
+        VUTIL_CreateStorageBuffer(ar->size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &(ar->single));
     } else {
-        if (size != ar->fill) {
-            g_syncer.updates = CPUSWAP_LENGTH;
-            ar->fill = size;
-        }
         if (!g_syncer.transferring) {
-            
+            g_syncer.transferring = TRUE;
+            VUTIL_BeginTransferCommands();
         }
-        // TODO: VUPDATE
+        if (fill == 0) return;
+        if (!VUTIL_AsyncCopyHostToBuffer(src, fill, capacity, ar->single.buffer)) {
+            logerror("An error occured while trying to AsyncCopyHostToBuffer for a single SSBO");
+            return;
+        }
+        ARRLIST_VkBufferMemoryBarrier_add(&(g_syncer.barriers), (VkBufferMemoryBarrier) {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+            .srcAccessMask = 0,
+            .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+            .buffer = ar->single.buffer,
+            .size = VK_WHOLE_SIZE
+        });
     }
 }
 
@@ -372,15 +389,26 @@ void OpenResourceUpdates() {
 void CloseResourceUpdates() {
     if (g_syncer.transferring) VUTIL_EndTransferCommands();
     if (g_syncer.resizing) {
-        g_syncer.updates = 0;
         VUPDT_DescriptorSetsAll(RawRendererRef()->vulkan.core.context.renderdata.descriptors);
     }
-    if (g_syncer.updates > 0) {
-        size_t oldind = RawRendererRef()->swapchain.index;
-        RawRendererRef()->swapchain.index = (RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH;
-        VUPDT_DescriptorSets(RawRendererRef()->vulkan.core.context.renderdata.descriptors);
-        RawRendererRef()->swapchain.index = oldind;
-        g_syncer.updates--;
+}
+
+void FlushTransferBarriers(VkCommandBuffer command) {
+    VulkanFamilyGroup families = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
+    for (size_t i = 0; i < g_syncer.barriers.size; i++) {
+        g_syncer.barriers.data[i].srcQueueFamilyIndex = families.transfer.value;
+        g_syncer.barriers.data[i].dstQueueFamilyIndex = families.graphics.value;
+    }
+    if (g_syncer.barriers.size > 0) {
+        vkCmdPipelineBarrier(
+            command,
+            VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+            0, 0, NULL,
+            (uint32_t)(g_syncer.barriers.size),
+            g_syncer.barriers.data,
+            0, NULL);
+        ARRLIST_VkBufferMemoryBarrier_clear(&(g_syncer.barriers));
     }
 }
 
@@ -406,6 +434,7 @@ void DestroyVulkanResources() {
             }
         }
     }
+    ARRLIST_VkBufferMemoryBarrier_clear(&(g_syncer.barriers));
     ARRLIST_AbstractedResource_clear(&g_resources);
     HASHMAP_ResourceMap_clear(&g_resource_mapping);
 }

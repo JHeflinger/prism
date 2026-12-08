@@ -395,9 +395,6 @@ void Render() {
             }
         }
 
-        // dispatch transfer commands
-        if (is_transferring) VUTIL_EndTransferCommands();
-
         // subsurface clouds
         if (SubsurfaceNeedsUpdate()) {
             VUPDT_Subsurface(&(g_renderer.vulkan.core.geometry.gsss));
@@ -410,6 +407,9 @@ void Render() {
             resized_buffers = TRUE;
             RendererCamera()->config.reset = TRUE;
         }
+
+        // dispatch transfer commands
+        if (is_transferring) VUTIL_EndTransferCommands();
 
         // update all descriptor sets if needed
         if (resized_buffers) {
