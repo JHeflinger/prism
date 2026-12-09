@@ -333,7 +333,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.textures.buffer)
+				&(FindResourceBuffers("TextureSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "OverlaySSBO") == 0) {

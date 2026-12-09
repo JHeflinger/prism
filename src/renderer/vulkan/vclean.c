@@ -21,13 +21,8 @@ void VCLEAN_Subsurface(VulkanDataBuffer* gsss) {
     VUTIL_DestroyBuffer(*gsss);
 }
 
-void VCLEAN_Textures(VulkanDataBuffer* textures) {
-    VUTIL_DestroyBuffer(*textures);
-}
-
 void VCLEAN_Geometry(VulkanGeometry* geometry) {
     VCLEAN_Subsurface(&(geometry->gsss));
-    VCLEAN_Textures(&(geometry->textures));
 }
 
 void VCLEAN_Metadata(VulkanMetadata* metadata) {

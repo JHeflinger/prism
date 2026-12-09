@@ -62,33 +62,6 @@ void VUPDT_Subsurface(VulkanDataBuffer* gsss) {
     ResolveSubsurfaceUpdate();
 }
 
-void VUPDT_Textures(VulkanDataBuffer* textures) {
-    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
-    ARRLIST_uint32_t* packed = &(RawRendererRef()->geometry.textures);
-    if (TexturesNeedUpdate() || packed->size == 0 || packed->data == NULL) PackTextures();
-    ResolveTextureUpdate();
-    size_t bytes = packed->size * sizeof(uint32_t);
-    VkPhysicalDeviceProperties props = { 0 };
-    vkGetPhysicalDeviceProperties(RawRendererRef()->vulkan.core.general.gpu, &props);
-    if (bytes > props.limits.maxStorageBufferRange) {
-        logerror("Textures need %zu MB of GPU memory, but this GPU can bind at most %u MB in one buffer - textures are disabled until some are removed or downsized",
-            bytes >> 20, props.limits.maxStorageBufferRange >> 20);
-        ARRLIST_uint32_t_clear(packed);
-        ARRLIST_uint32_t_zero(packed, 1);
-        bytes = sizeof(uint32_t);
-    }
-    VUTIL_DestroyBuffer(*textures);
-    VUTIL_CreateBuffer(
-        bytes,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        textures);
-    VUTIL_CopyHostToBuffer(packed->data, bytes, bytes, textures->buffer);
-    size_t words = bytes / sizeof(uint32_t);
-    ARRLIST_uint32_t_clear(packed);
-    packed->size = words;
-}
-
 void VUPDT_RecordCommand(VkCommandBuffer command) {
     VkCommandBufferBeginInfo beginInfo = { 0 };
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;

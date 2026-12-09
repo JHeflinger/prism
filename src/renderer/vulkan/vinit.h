@@ -11,8 +11,6 @@ BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array);
 
 BOOL VINIT_Subsurface(VulkanDataBuffer* gsss);
 
-BOOL VINIT_Textures(VulkanDataBuffer* textures);
-
 BOOL VINIT_Queue(VkQueue* queue);
 
 BOOL VINIT_Commands(VulkanCommands* commands);

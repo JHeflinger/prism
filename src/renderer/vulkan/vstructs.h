@@ -200,7 +200,6 @@ typedef struct {
 
 typedef struct {
     VulkanDataBuffer gsss;
-    VulkanDataBuffer textures;
 } VulkanGeometry;
 
 typedef enum {

@@ -9,8 +9,6 @@ void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
 void VCLEAN_Subsurface(VulkanDataBuffer* gsss);
 
-void VCLEAN_Textures(VulkanDataBuffer* textures);
-
 void VCLEAN_Geometry(VulkanGeometry* geometry);
 
 void VCLEAN_Metadata(VulkanMetadata* metadata);

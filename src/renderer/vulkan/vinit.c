@@ -29,6 +29,7 @@ BOOL VINIT_Resources() {
     RegisterWriteSingleSSBO("PoseSSBOIn", 0);
     RegisterWriteSingleSSBO("EmissiveSSBOIn", 0);
     RegisterWriteSingleSSBO("EmissionAliasSSBOIn", 0);
+    RegisterWriteSingleSSBO("TextureSSBOIn", 0);
     RegisterSingleSSBO("TransformedNormalSSBOIn", 0);
     RegisterSingleSSBO("TransformedVertexSSBOIn", 0);
     RegisterSingleSSBO("SplatSSBOIn", 0);
@@ -111,16 +112,6 @@ BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array) {
 BOOL VINIT_Subsurface(VulkanDataBuffer* gsss) {
     VUTIL_CreateStorageBuffer(sizeof(uint32_t) * RawRendererRef()->geometry.gsss.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, gsss);
     VUPDT_Subsurface(gsss);
-    return TRUE;
-}
-
-BOOL VINIT_Textures(VulkanDataBuffer* textures) {
-    VUTIL_CreateBuffer(
-        sizeof(uint32_t) * 4,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        textures);
-    VUPDT_Textures(textures);
     return TRUE;
 }
 
@@ -545,7 +536,6 @@ BOOL VINIT_General(VulkanGeneral* general) {
 
 BOOL VINIT_Geometry(VulkanGeometry* geometry) {
 	if (!VINIT_Subsurface(&(geometry->gsss))) return FALSE;
-	if (!VINIT_Textures(&(geometry->textures))) return FALSE;
     return TRUE;
 }
 

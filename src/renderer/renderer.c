@@ -332,15 +332,26 @@ void Render() {
             VUPDT_Subsurface(&(g_renderer.vulkan.core.geometry.gsss));
         }
 
-        // textures
-        if (TexturesNeedUpdate()) {
-            VUPDT_Textures(&(g_renderer.vulkan.core.geometry.textures));
-            RendererCamera()->config.reset = TRUE;
-        }
-
         if (TRUE) { // TODO: remove the condition!
             // open resource updates
             OpenResourceUpdates();
+
+            if (TexturesNeedUpdate()) {
+                PackTextures();
+                ResolveTextureUpdate();
+                size_t bytes = g_renderer.geometry.textures.size * sizeof(uint32_t);
+                VkPhysicalDeviceProperties props = { 0 };
+                vkGetPhysicalDeviceProperties(g_renderer.vulkan.core.general.gpu, &props);
+                if (bytes > props.limits.maxStorageBufferRange) {
+                    logerror("Textures need %zu MB of GPU memory, but this GPU can bind at most %u MB in one buffer - textures are disabled until some are removed or downsized",
+                        bytes >> 20, props.limits.maxStorageBufferRange >> 20);
+                    ARRLIST_uint32_t_clear(&g_renderer.geometry.textures);
+                    ARRLIST_uint32_t_zero(&g_renderer.geometry.textures, 1);
+                    bytes = sizeof(uint32_t);
+                }
+                RendererCamera()->config.reset = TRUE;
+                FindAndUpdateSingleSSBO("TextureSSBOIn", g_renderer.geometry.textures.data, bytes, bytes);
+            }
 
             if (upload_emissives) {
                 FindAndUpdateSingleSSBO(
