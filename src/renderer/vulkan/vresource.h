@@ -6,6 +6,8 @@
 typedef uint32_t VulkanResourceHandle;
 typedef void* VulkanResourceMapping;
 
+DECLARE_ARRLIST(VulkanResourceHandle);
+
 #define INVALID_RESOURCE ((VulkanResourceHandle)(-1))
 
 VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size);
@@ -21,6 +23,8 @@ VulkanResourceHandle RegisterWriteSingleSSBO(const char* name, size_t size);
 VulkanResourceHandle RegisterSingleSSBO(const char* name, size_t size);
 
 VulkanResourceHandle RegisterSSBOs(const char* name, size_t size);
+
+VulkanResourceHandle RegisterReadSSBOs(const char* name, size_t size);
 
 BOOL ResourceExists(const char* name);
 
@@ -66,11 +70,21 @@ BOOL FindAndResizeSSBOs(const char* name, size_t size);
 
 void ResizeSSBOs(VulkanResourceHandle handle, size_t size);
 
+VulkanResourceMapping FindAndReadResource(const char* name);
+
+VulkanResourceMapping ReadResource(VulkanResourceHandle handle);
+
 void OpenResourceUpdates();
 
 void CloseResourceUpdates();
 
 void FlushTransferBarriers(VkCommandBuffer command);
+
+void StageReadableBarriers(VkCommandBuffer command);
+
+void OpenReadableResources();
+
+void CloseReadableResources();
 
 void DestroyVulkanResources();
 

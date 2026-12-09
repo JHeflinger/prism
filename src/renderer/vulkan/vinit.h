@@ -7,8 +7,6 @@ BOOL VINIT_Resources();
 
 BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
-BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array);
-
 BOOL VINIT_Queue(VkQueue* queue);
 
 BOOL VINIT_Commands(VulkanCommands* commands);
@@ -24,10 +22,6 @@ BOOL VINIT_Pipeline(VulkanPipeline* pipeline);
 BOOL VINIT_Scheduler(VulkanScheduler* scheduler);
 
 BOOL VINIT_Transfer(VulkanTransfer* transfer);
-
-BOOL VINIT_Bridge(VulkanDataBuffer* bridges);
-
-BOOL VINIT_OverlayBridge(VulkanDataBuffer* bridges);
 
 BOOL VINIT_RenderContext(VulkanRenderContext* context);
 

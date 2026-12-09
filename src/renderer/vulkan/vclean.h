@@ -15,8 +15,6 @@ void VCLEAN_RenderData(VulkanRenderData* renderdata);
 
 void VCLEAN_RenderContext(VulkanRenderContext* context);
 
-void VCLEAN_Bridge(VulkanDataBuffer* bridges);
-
 void VCLEAN_Scheduler(VulkanScheduler* scheduler);
 
 void VCLEAN_Transfer(VulkanTransfer* transfer);

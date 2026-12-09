@@ -203,7 +203,6 @@ typedef struct {
 typedef struct {
 	RenderTexture2D target[CPUSWAP_LENGTH];
 	size_t index;
-    void* reference[CPUSWAP_LENGTH];
 } CPUSwap;
 
 typedef struct {

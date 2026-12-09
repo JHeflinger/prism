@@ -341,7 +341,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.renderdata.overlay_ssbos[i].buffer)
+				&(FindResourceBuffers("OverlaySSBO")[i].buffer)
 			},usage
 		};
 	}

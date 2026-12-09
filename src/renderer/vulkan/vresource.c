@@ -8,9 +8,12 @@
 
 #define MAX_RESOURCE_NAME 64
 
+IMPL_ARRLIST(VulkanResourceHandle);
+
 DECLARE_ARRLIST(VkBufferMemoryBarrier);
 IMPL_ARRLIST(VkBufferMemoryBarrier);
 typedef struct {
+    BOOL reading;
     BOOL open;
     BOOL resizing;
     BOOL transferring;
@@ -20,6 +23,7 @@ typedef struct {
 typedef struct {
     VulkanResourceType type;
     VulkanDataBuffer buffers[CPUSWAP_LENGTH];
+    VulkanDataBuffer bridges[CPUSWAP_LENGTH];
     VulkanResourceMapping mapped[CPUSWAP_LENGTH];
     VulkanImage images[CPUSWAP_LENGTH];
     VulkanImageSampler sampler;
@@ -46,12 +50,23 @@ IMPL_HASHMAP(ResourceName, uint32_t, ResourceMap, HashResourceName);
 static HASHMAP_ResourceMap g_resource_mapping = { 0 };
 static ARRLIST_AbstractedResource g_resources = { 0 };
 static ResourceSyncer g_syncer = { 0 };
+static ARRLIST_VulkanResourceHandle g_readables = { 0 };
 
 static ResourceName MakeResourceName(const char* name) {
     ResourceName rn = { 0 };
     EZ_ASSERT(strlen(name) < MAX_RESOURCE_NAME, "Resource name \"%s\" is longer than %d characters", name, MAX_RESOURCE_NAME - 1);
     strncpy(rn.name, name, MAX_RESOURCE_NAME - 1);
     return rn;
+}
+
+static size_t BytesPerPixel(VulkanImageFormat format) {
+    switch (format) {
+        case RGBASF32IMAGE: return 4 * sizeof(float);
+        case RGBASF16IMAGE: return 4 * sizeof(uint16_t);
+        case RGBAUN8IMAGE:  return 4 * sizeof(uint8_t);
+        default: EZ_FATAL("No pixel size known for image format %d", (int)format);
+    }
+    return 0;
 }
 
 VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size) {
@@ -170,6 +185,12 @@ VulkanResourceHandle RegisterReadingImage(const char* name, size_t w, size_t h, 
             VK_IMAGE_LAYOUT_UNDEFINED,
             VK_IMAGE_LAYOUT_GENERAL,
             1);
+        VUTIL_CreateBuffer(
+            size * BytesPerPixel(format),
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+            &(ar.bridges[i]));
+        vkMapMemory(RawRendererRef()->vulkan.core.general.interface, ar.bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(ar.mapped[i]));
     }
     ar.size = size;
     ar.w = w;
@@ -179,6 +200,7 @@ VulkanResourceHandle RegisterReadingImage(const char* name, size_t w, size_t h, 
     ar.multiple = TRUE;
     ARRLIST_AbstractedResource_add(&g_resources, ar);
     HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    ARRLIST_VulkanResourceHandle_add(&g_readables, g_resources.size - 1);
     return g_resources.size - 1;
 }
 
@@ -235,6 +257,37 @@ VulkanResourceHandle RegisterSSBOs(const char* name, size_t size) {
     }
     ARRLIST_AbstractedResource_add(&g_resources, ar);
     HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    return g_resources.size - 1;
+}
+
+VulkanResourceHandle RegisterReadSSBOs(const char* name, size_t size) {
+    if (ResourceExists(name)) {
+        logerror("Unable to register storage image \"%s\" - a resource has already been registered under that name!", name);
+        return FindResource(name);
+    }
+    if (size == 0) size = 1;
+    AbstractedResource ar = { 0 };
+    ar.type = STORAGE_BUFFER;
+    ar.size = size;
+    ar.writeable = FALSE;
+    ar.readable = TRUE;
+    ar.multiple = TRUE;
+    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
+        VUTIL_CreateBuffer(
+		    size,
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+		    &(ar.buffers[i]));
+        VUTIL_CreateBuffer(
+            size,
+            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+            &(ar.bridges[i]));
+        vkMapMemory(RawRendererRef()->vulkan.core.general.interface, ar.bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(ar.mapped[i]));
+    }
+    ARRLIST_AbstractedResource_add(&g_resources, ar);
+    HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    ARRLIST_VulkanResourceHandle_add(&g_readables, g_resources.size - 1);
     return g_resources.size - 1;
 }
 
@@ -405,6 +458,15 @@ void ResizeImage(VulkanResourceHandle handle, size_t w, size_t h) {
             VK_IMAGE_LAYOUT_UNDEFINED,
             VK_IMAGE_LAYOUT_GENERAL,
             1);
+        if (ar->readable) {
+            VUTIL_DestroyBuffer(ar->bridges[i]);
+            VUTIL_CreateBuffer(
+                ar->size * BytesPerPixel(ar->format),
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+                &(ar->bridges[i]));
+            vkMapMemory(RawRendererRef()->vulkan.core.general.interface, ar->bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(ar->mapped[i]));
+        }
     }
 }
 
@@ -502,10 +564,35 @@ void ResizeSSBOs(VulkanResourceHandle handle, size_t size) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_DestroyBuffer(ar->buffers[i]);
         VUTIL_CreateStorageBuffer(ar->size, 0, &(ar->buffers[i]));
+        if (ar->readable) {
+            VUTIL_DestroyBuffer(ar->bridges[i]);
+            VUTIL_CreateBuffer(
+                size,
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+                &(ar->bridges[i]));
+            vkMapMemory(RawRendererRef()->vulkan.core.general.interface, ar->bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(ar->mapped[i]));
+        }
     }
 }
 
+VulkanResourceMapping FindAndReadResource(const char* name) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find resource \"%s\" - are you sure it has been registered?", name);
+        return NULL;
+    }
+    return ReadResource(FindResource(name));
+}
+
+VulkanResourceMapping ReadResource(VulkanResourceHandle handle) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].readable, "Cannot read resource \"%u\", it is not readable!", handle);
+    EZ_ASSERT(g_syncer.reading, "Cannot read resources outside of the reading window!");
+    return g_resources.data[handle].mapped[(RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH];
+}
+
 void OpenResourceUpdates() {
+    EZ_ASSERT(!g_syncer.open, "Resource writing is already open!");
     g_syncer.resizing = FALSE;
     g_syncer.transferring = FALSE;
     g_syncer.open = TRUE;
@@ -538,6 +625,95 @@ void FlushTransferBarriers(VkCommandBuffer command) {
     }
 }
 
+void StageReadableBarriers(VkCommandBuffer command) {
+    for (size_t i = 0; i < g_readables.size; i++) {
+        AbstractedResource* ar = &(g_resources.data[g_readables.data[i]]);
+        EZ_ASSERT(ar->readable, "Unable to stage resource \"%u\" because it is not readable", g_readables.data[i]);
+        switch (ar->type) {
+            case STORAGE_IMAGE: {
+                VkImageMemoryBarrier imgBarrier = {0};
+                imgBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                imgBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+                imgBarrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                imgBarrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+                imgBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+                imgBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                imgBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                imgBarrier.image = ar->images[RawRendererRef()->swapchain.index].image;
+                imgBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                imgBarrier.subresourceRange.baseMipLevel = 0;
+                imgBarrier.subresourceRange.levelCount = 1;
+                imgBarrier.subresourceRange.baseArrayLayer = 0;
+                imgBarrier.subresourceRange.layerCount = 1;
+                vkCmdPipelineBarrier(
+                    command,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    0, 0, NULL, 0, NULL, 1, &imgBarrier);
+                VkBufferImageCopy region = { 0 };
+                region.bufferOffset = 0;
+                region.bufferRowLength = 0;
+                region.bufferImageHeight = 0;
+                region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                region.imageSubresource.mipLevel = 0;
+                region.imageSubresource.baseArrayLayer = 0;
+                region.imageSubresource.layerCount = 1;
+                region.imageOffset = (VkOffset3D){ 0, 0, 0 };
+                region.imageExtent = (VkExtent3D){ ar->w, ar->h, 1 };
+                vkCmdCopyImageToBuffer(
+                    command,
+                    ar->images[RawRendererRef()->swapchain.index].image,
+                    VK_IMAGE_LAYOUT_GENERAL, ar->bridges[RawRendererRef()->swapchain.index].buffer, 1, &region);
+            } break;
+            case STORAGE_BUFFER: {
+                VkBufferMemoryBarrier bufferBarrier = {0};
+                bufferBarrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+                bufferBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
+                bufferBarrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                bufferBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                bufferBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                bufferBarrier.buffer = ar->buffers[RawRendererRef()->swapchain.index].buffer;
+                bufferBarrier.offset = 0;
+                bufferBarrier.size = ar->size;
+                vkCmdPipelineBarrier(
+                    command,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    0, 0, NULL, 1, &bufferBarrier, 0, NULL);
+                VkBufferCopy copyRegion = {0};
+                copyRegion.srcOffset = 0;
+                copyRegion.dstOffset = 0;
+                copyRegion.size = ar->size;
+                vkCmdCopyBuffer(
+                    command,
+                    ar->buffers[RawRendererRef()->swapchain.index].buffer,
+                    ar->bridges[RawRendererRef()->swapchain.index].buffer, 1, &copyRegion);
+            } break;
+            default: EZ_ASSERT(FALSE, "Unhandled reading type detected");
+        }
+    }
+}
+
+void OpenReadableResources() {
+    EZ_ASSERT(!g_syncer.reading, "Resource reading is already open!");
+    VkMappedMemoryRange* invalidations = EZ_ALLOC(g_readables.size, sizeof(VkMappedMemoryRange));
+    for (size_t i = 0; i < g_readables.size; i++) {
+        AbstractedResource* ar = &(g_resources.data[g_readables.data[i]]);
+        EZ_ASSERT(ar->readable, "Unable to stage resource \"%u\" because it is not readable", g_readables.data[i]);
+        invalidations[i].sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+        invalidations[i].memory = ar->bridges[(RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH].memory;
+        invalidations[i].offset = 0;
+        invalidations[i].size = VK_WHOLE_SIZE;
+    }
+    vkInvalidateMappedMemoryRanges(RawRendererRef()->vulkan.core.general.interface, g_readables.size, invalidations);
+    EZ_FREE(invalidations);
+    g_syncer.reading = TRUE;
+}
+
+void CloseReadableResources() {
+    g_syncer.reading = FALSE;
+}
+
 void DestroyVulkanResources() {
     for (size_t i = 0; i < g_resources.size; i++) {
         AbstractedResource ar = g_resources.data[i];
@@ -552,11 +728,13 @@ void DestroyVulkanResources() {
                 } break;
                 case STORAGE_IMAGE: {
                     VUTIL_DestroyImage(ar.images[j]);
+                    if (ar.readable) VUTIL_DestroyBuffer(ar.bridges[j]);
                 } break;
                 case STORAGE_BUFFER: if (!ar.multiple && j == 0) {
                     VUTIL_DestroyBuffer(ar.single);
                 } else if (ar.multiple) {
                     VUTIL_DestroyBuffer(ar.buffers[j]);
+                    if (ar.readable) VUTIL_DestroyBuffer(ar.bridges[j]);
                 } break;
                 default: break;
             }
@@ -564,5 +742,6 @@ void DestroyVulkanResources() {
     }
     ARRLIST_VkBufferMemoryBarrier_clear(&(g_syncer.barriers));
     ARRLIST_AbstractedResource_clear(&g_resources);
+    ARRLIST_VulkanResourceHandle_clear(&g_readables);
     HASHMAP_ResourceMap_clear(&g_resource_mapping);
 }

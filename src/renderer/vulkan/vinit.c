@@ -46,6 +46,7 @@ BOOL VINIT_Resources() {
     RegisterSingleSSBO("BucketBaseSSBOIn", 0);
     RegisterSingleSSBO("TriangleMeshSSBOIn", 0);
     RegisterSSBOs("RayGeneratorSSBOIn", RawRendererRef()->dimensions.x * RawRendererRef()->dimensions.y * sizeof(RayGenerator));
+    RegisterReadSSBOs("OverlaySSBO", sizeof(OverlaySSBO));
     RegisterImageSampler3D("densityImage", 2, 2, 2);
     return TRUE;
 }
@@ -96,17 +97,6 @@ BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
         "expanded/overlay.comp",
         "shaders/overlay.comp.spv"));
-	return TRUE;
-}
-
-BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array) {
-    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-	    VUTIL_CreateBuffer(
-		    sizeof(OverlaySSBO),
-            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-		    &(ssbo_array[i]));
-    }
 	return TRUE;
 }
 
@@ -230,8 +220,6 @@ BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
 
 BOOL VINIT_RenderData(VulkanRenderData* renderdata) {
     renderdata->descriptors = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VulkanDescriptors));
-	if (!VINIT_OverlaySSBOs(renderdata->overlay_ssbos)) return FALSE;
-	if (!VINIT_OverlayBridge(renderdata->overlay_bridge)) return FALSE;
 	if (!VINIT_Descriptors(renderdata->descriptors)) return FALSE;
     return TRUE;
 }
@@ -354,30 +342,6 @@ BOOL VINIT_Transfer(VulkanTransfer* transfer) {
         transfer->staging.memory, 0, INITIAL_TRANSFER_STAGE_SIZE, 0,
         &transfer->mapped);
     transfer->size = INITIAL_TRANSFER_STAGE_SIZE;
-    return TRUE;
-}
-
-BOOL VINIT_Bridge(VulkanDataBuffer* bridges) {
-    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        VUTIL_CreateBuffer(
-            RawRendererRef()->dimensions.x * RawRendererRef()->dimensions.y * 4, // Assuming VK_FORMAT_B8G8R8A8_SRGB
-            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
-            &(bridges[i]));
-        vkMapMemory(RawRendererRef()->vulkan.core.general.interface, bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(RawRendererRef()->swapchain.reference[i]));
-    }
-    return TRUE;
-}
-
-BOOL VINIT_OverlayBridge(VulkanDataBuffer* bridges) {
-    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        VUTIL_CreateBuffer(
-            sizeof(OverlaySSBO),
-            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
-            &(bridges[i]));
-        vkMapMemory(RawRendererRef()->vulkan.core.general.interface, bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(RawRendererRef()->vulkan.core.context.renderdata.overlay_mapped[i]));
-    }
     return TRUE;
 }
 
@@ -545,7 +509,6 @@ BOOL VINIT_Core(VulkanCore* core) {
 	if (!VINIT_General(&(core->general))) return FALSE;
     if (!VINIT_Transfer(&(core->transfer))) return FALSE;
 	if (!VINIT_Scheduler(&(core->scheduler))) return FALSE;
-	if (!VINIT_Bridge(core->bridge)) return FALSE;
     if (!VINIT_Resources()) return FALSE;
 	if (!VINIT_Shaders(&(core->shaders))) return FALSE;
 	if (!VINIT_RenderContext(&(core->context))) return FALSE;

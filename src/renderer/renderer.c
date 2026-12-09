@@ -96,27 +96,8 @@ BOOL ResizeRenderer(size_t width, size_t height) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         UnloadRenderTexture(g_renderer.swapchain.target[i]);
     }
-    VCLEAN_Bridge(g_renderer.vulkan.core.bridge);
     g_renderer.dimensions = (Vector2){ (float)width, (float)height };
     g_renderer.pixels = width * height;
-    BOOL result = VINIT_Bridge(g_renderer.vulkan.core.bridge);
-    EZ_ASSERT(result, "Failed to rebuild renderer resources at %zux%zu", width, height);
-    size_t bytes = width * height * 4;
-    VkMappedMemoryRange flush[CPUSWAP_LENGTH] = { 0 };
-    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        memset(g_renderer.swapchain.reference[i], 0, bytes);
-        flush[i].sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-        flush[i].memory = g_renderer.vulkan.core.bridge[i].memory;
-        flush[i].offset = 0;
-        flush[i].size = VK_WHOLE_SIZE;
-    }
-    vkFlushMappedMemoryRanges(device, CPUSWAP_LENGTH, flush);
-    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        g_renderer.swapchain.target[i] = LoadRenderTexture(width, height);
-        EZ_ASSERT(IsRenderTextureValid(g_renderer.swapchain.target[i]), "Unable to load target texture");
-        glBindTexture(GL_TEXTURE_2D, g_renderer.swapchain.target[i].texture.id);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, g_renderer.swapchain.reference[i]);
-    }
     glBindTexture(GL_TEXTURE_2D, 0);
     VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.renderdata.descriptors);
     SetViewportSlice(width, height);
@@ -194,7 +175,7 @@ void DestroyRenderer() {
 
 void Render() {
     static BOOL async_update = TRUE;
-	size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH;
+	const size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH;
     BOOL is_pathtraciing = RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG;
 
     // update calculated sizes
@@ -741,19 +722,11 @@ void Render() {
     if (!RendererCamera()->config.async || RendererCamera()->config.multiplier > 1)
         vkWaitForFences(g_renderer.vulkan.core.general.interface, 1, &(g_renderer.vulkan.core.scheduler.syncro.fences[new_ind]), VK_TRUE, UINT64_MAX);
     if (vkGetFenceStatus(g_renderer.vulkan.core.general.interface, g_renderer.vulkan.core.scheduler.syncro.fences[new_ind]) == VK_SUCCESS) {
-        VkMappedMemoryRange invalidate[2] = { { 0 }, { 0 } };
-        invalidate[0].sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-        invalidate[0].memory = g_renderer.vulkan.core.bridge[new_ind].memory;
-        invalidate[0].offset = 0;
-        invalidate[0].size = VK_WHOLE_SIZE;
-        invalidate[1].sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-        invalidate[1].memory = g_renderer.vulkan.core.context.renderdata.overlay_bridge[new_ind].memory;
-        invalidate[1].offset = 0;
-        invalidate[1].size = VK_WHOLE_SIZE;
-        vkInvalidateMappedMemoryRanges(g_renderer.vulkan.core.general.interface, 2, invalidate);
+        // open reading
+        OpenReadableResources();
 
         // copy overlay results to host (from the buffer this frame's copy wrote into)
-        memcpy((void*)ExposedOverlaySSBO(), g_renderer.vulkan.core.context.renderdata.overlay_mapped[new_ind], sizeof(OverlaySSBO));
+        memcpy((void*)ExposedOverlaySSBO(), FindAndReadResource("OverlaySSBO"), sizeof(OverlaySSBO));
 
         {
             OverlaySSBO* measured = ExposedOverlaySSBO();
@@ -776,8 +749,11 @@ void Render() {
 
         // update render target
         glBindTexture(GL_TEXTURE_2D, g_renderer.swapchain.target[new_ind].texture.id);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_renderer.dimensions.x, g_renderer.dimensions.y, GL_RGBA, GL_UNSIGNED_BYTE, g_renderer.swapchain.reference[new_ind]);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, g_renderer.dimensions.x, g_renderer.dimensions.y, GL_RGBA, GL_UNSIGNED_BYTE, FindAndReadResource("outputImage"));
         glBindTexture(GL_TEXTURE_2D, 0);
+
+        // close reading
+        CloseReadableResources();
 
         // end profiling
         ez_end_profile(&(g_renderer.stats.profile));

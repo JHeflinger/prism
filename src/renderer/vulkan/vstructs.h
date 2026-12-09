@@ -182,10 +182,7 @@ typedef struct {
 } VulkanScheduler;
 
 typedef struct {
-    VulkanDescriptors* descriptors;
-	VulkanDataBuffer overlay_ssbos[CPUSWAP_LENGTH];
-    VulkanDataBuffer overlay_bridge[CPUSWAP_LENGTH];
-    void* overlay_mapped[CPUSWAP_LENGTH];
+    VulkanDescriptors* descriptors; // TODO: delete thjis struct and move descriptors alone
 } VulkanRenderData;
 
 typedef struct {
@@ -241,7 +238,6 @@ typedef struct {
     VulkanGeneral general;
 	ARRLIST_VulkanShaderPtr shaders;
     VulkanRenderContext context;
-    VulkanDataBuffer bridge[CPUSWAP_LENGTH];
     VulkanScheduler scheduler;
     VulkanTransfer transfer;
 } VulkanCore;
