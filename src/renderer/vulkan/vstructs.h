@@ -198,10 +198,6 @@ typedef struct {
     VkSampler sampler;
 } VulkanImageSampler;
 
-typedef struct {
-    VulkanDataBuffer gsss;
-} VulkanGeometry;
-
 typedef enum {
 	UNIFORM_BUFFER = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
 	STORAGE_BUFFER = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -244,7 +240,6 @@ DECLARE_ARRLIST_NAMED(VulkanShaderPtr, VulkanShader*);
 typedef struct {
     VulkanGeneral general;
 	ARRLIST_VulkanShaderPtr shaders;
-    VulkanGeometry geometry;
     VulkanRenderContext context;
     VulkanDataBuffer bridge[CPUSWAP_LENGTH];
     VulkanScheduler scheduler;

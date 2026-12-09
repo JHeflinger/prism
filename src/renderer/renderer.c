@@ -327,11 +327,6 @@ void Render() {
         if (RendererCamera()->config.screenspace)
             g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
 
-        // subsurface clouds
-        if (SubsurfaceNeedsUpdate()) {
-            VUPDT_Subsurface(&(g_renderer.vulkan.core.geometry.gsss));
-        }
-
         if (TRUE) { // TODO: remove the condition!
             // open resource updates
             OpenResourceUpdates();
@@ -351,6 +346,15 @@ void Render() {
                 }
                 RendererCamera()->config.reset = TRUE;
                 FindAndUpdateSingleSSBO("TextureSSBOIn", g_renderer.geometry.textures.data, bytes, bytes);
+            }
+
+            if (SubsurfaceNeedsUpdate()) {
+                FindAndUpdateSingleSSBO(
+                    "SubsurfaceSSBOIn",
+                    g_renderer.geometry.gsss.data,
+                    g_renderer.geometry.gsss.size * sizeof(uint32_t),
+                    g_renderer.geometry.gsss.size * sizeof(uint32_t));
+                ResolveSubsurfaceUpdate();
             }
 
             if (upload_emissives) {

@@ -9,8 +9,6 @@ BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
 BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array);
 
-BOOL VINIT_Subsurface(VulkanDataBuffer* gsss);
-
 BOOL VINIT_Queue(VkQueue* queue);
 
 BOOL VINIT_Commands(VulkanCommands* commands);
@@ -34,8 +32,6 @@ BOOL VINIT_OverlayBridge(VulkanDataBuffer* bridges);
 BOOL VINIT_RenderContext(VulkanRenderContext* context);
 
 BOOL VINIT_General(VulkanGeneral* general);
-
-BOOL VINIT_Geometry(VulkanGeometry* geometry);
 
 BOOL VINIT_Metadata(VulkanMetadata* metadata);
 

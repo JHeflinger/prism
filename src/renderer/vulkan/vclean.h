@@ -7,10 +7,6 @@ void VCLEAN_Resources();
 
 void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders);
 
-void VCLEAN_Subsurface(VulkanDataBuffer* gsss);
-
-void VCLEAN_Geometry(VulkanGeometry* geometry);
-
 void VCLEAN_Metadata(VulkanMetadata* metadata);
 
 void VCLEAN_General(VulkanGeneral* general);

@@ -46,22 +46,6 @@ static uint32_t DenoisePasses() {
     return 2u + (uint32_t)iterations;
 }
 
-void VUPDT_Subsurface(VulkanDataBuffer* gsss) {
-    static uint32_t empty[4] = { 0, 0, 0, 0 };
-    const size_t gssssize = RawRendererRef()->geometry.gsss.size;
-    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
-    BOOL has = gssssize >= 4;
-    size_t bytes = has ? gssssize * sizeof(uint32_t) : sizeof(empty);
-    VUTIL_DestroyBuffer(*gsss);
-    VUTIL_CreateBuffer(
-        bytes,
-        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-        gsss);
-    VUTIL_CopyHostToBuffer(has ? RawRendererRef()->geometry.gsss.data : (void*)empty, bytes, bytes, gsss->buffer);
-    ResolveSubsurfaceUpdate();
-}
-
 void VUPDT_RecordCommand(VkCommandBuffer command) {
     VkCommandBufferBeginInfo beginInfo = { 0 };
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;

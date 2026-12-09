@@ -3,8 +3,6 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-void VUPDT_Subsurface(VulkanDataBuffer* gsss);
-
 void VUPDT_RecordCommand(VkCommandBuffer command);
 
 void VUPDT_DescriptorSets(VulkanDescriptors* descriptors);

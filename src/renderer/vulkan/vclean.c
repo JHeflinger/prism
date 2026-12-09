@@ -17,14 +17,6 @@ void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_clear(shaders);
 }
 
-void VCLEAN_Subsurface(VulkanDataBuffer* gsss) {
-    VUTIL_DestroyBuffer(*gsss);
-}
-
-void VCLEAN_Geometry(VulkanGeometry* geometry) {
-    VCLEAN_Subsurface(&(geometry->gsss));
-}
-
 void VCLEAN_Metadata(VulkanMetadata* metadata) {
     ARRLIST_StaticString_clear(&(metadata->validation));
     ARRLIST_StaticString_clear(&(metadata->extensions.required));
@@ -88,7 +80,6 @@ void VCLEAN_Transfer(VulkanTransfer* transfer) {
 
 void VCLEAN_Core(VulkanCore* core) {
     VCLEAN_Transfer(&(core->transfer));
-    VCLEAN_Geometry(&(core->geometry));
     VCLEAN_Bridge(core->bridge);
     VCLEAN_Scheduler(&(core->scheduler));
     VCLEAN_RenderContext(&(core->context));

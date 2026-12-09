@@ -30,6 +30,7 @@ BOOL VINIT_Resources() {
     RegisterWriteSingleSSBO("EmissiveSSBOIn", 0);
     RegisterWriteSingleSSBO("EmissionAliasSSBOIn", 0);
     RegisterWriteSingleSSBO("TextureSSBOIn", 0);
+    RegisterWriteSingleSSBO("SubsurfaceSSBOIn", 0);
     RegisterSingleSSBO("TransformedNormalSSBOIn", 0);
     RegisterSingleSSBO("TransformedVertexSSBOIn", 0);
     RegisterSingleSSBO("SplatSSBOIn", 0);
@@ -107,12 +108,6 @@ BOOL VINIT_OverlaySSBOs(VulkanDataBuffer* ssbo_array) {
 		    &(ssbo_array[i]));
     }
 	return TRUE;
-}
-
-BOOL VINIT_Subsurface(VulkanDataBuffer* gsss) {
-    VUTIL_CreateStorageBuffer(sizeof(uint32_t) * RawRendererRef()->geometry.gsss.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, gsss);
-    VUPDT_Subsurface(gsss);
-    return TRUE;
 }
 
 BOOL VINIT_Queue(VkQueue* queue) {
@@ -534,11 +529,6 @@ BOOL VINIT_General(VulkanGeneral* general) {
     return TRUE;
 }
 
-BOOL VINIT_Geometry(VulkanGeometry* geometry) {
-	if (!VINIT_Subsurface(&(geometry->gsss))) return FALSE;
-    return TRUE;
-}
-
 BOOL VINIT_Metadata(VulkanMetadata* metadata) {
 	// set up validation layers
     ARRLIST_StaticString_add(&(metadata->validation), "VK_LAYER_KHRONOS_validation");
@@ -555,7 +545,6 @@ BOOL VINIT_Core(VulkanCore* core) {
 	if (!VINIT_General(&(core->general))) return FALSE;
     if (!VINIT_Transfer(&(core->transfer))) return FALSE;
 	if (!VINIT_Scheduler(&(core->scheduler))) return FALSE;
-	if (!VINIT_Geometry(&(core->geometry))) return FALSE;
 	if (!VINIT_Bridge(core->bridge)) return FALSE;
     if (!VINIT_Resources()) return FALSE;
 	if (!VINIT_Shaders(&(core->shaders))) return FALSE;
