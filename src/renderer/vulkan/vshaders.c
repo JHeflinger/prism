@@ -69,7 +69,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.context.renderdata.ssbos[i].buffer)
+				&(FindResourceBuffers("RayGeneratorSSBOIn")[i].buffer)
 			},usage
 		};
 	} else if (strcmp(name, "hdrImage") == 0) {

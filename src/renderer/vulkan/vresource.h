@@ -20,6 +20,8 @@ VulkanResourceHandle RegisterWriteSingleSSBO(const char* name, size_t size);
 
 VulkanResourceHandle RegisterSingleSSBO(const char* name, size_t size);
 
+VulkanResourceHandle RegisterSSBOs(const char* name, size_t size);
+
 BOOL ResourceExists(const char* name);
 
 VulkanResourceHandle FindResource(const char* name);
@@ -59,6 +61,10 @@ void UpdateSingleSSBO(VulkanResourceHandle handle, void* src, size_t fill, size_
 BOOL FindAndResizeSingleSSBO(const char* name, size_t size);
 
 void ResizeSingleSSBO(VulkanResourceHandle handle, size_t size);
+
+BOOL FindAndResizeSSBOs(const char* name, size_t size);
+
+void ResizeSSBOs(VulkanResourceHandle handle, size_t size);
 
 void OpenResourceUpdates();
 

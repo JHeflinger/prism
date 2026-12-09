@@ -21,8 +21,6 @@ BOOL VINIT_Syncro(VulkanSyncro* syncro);
 
 BOOL VINIT_Descriptors(VulkanDescriptors* descriptors);
 
-BOOL VINIT_ShaderStorageBuffers(VulkanDataBuffer* ssbo_array);
-
 BOOL VINIT_RenderData(VulkanRenderData* renderdata);
 
 BOOL VINIT_Pipeline(VulkanPipeline* pipeline);

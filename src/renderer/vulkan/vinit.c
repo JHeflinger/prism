@@ -43,6 +43,7 @@ BOOL VINIT_Resources() {
     RegisterSingleSSBO("FlatBVHNodeSSBOIn", 0);
     RegisterSingleSSBO("BucketBaseSSBOIn", 0);
     RegisterSingleSSBO("TriangleMeshSSBOIn", 0);
+    RegisterSSBOs("RayGeneratorSSBOIn", RawRendererRef()->dimensions.x * RawRendererRef()->dimensions.y * sizeof(RayGenerator));
     RegisterImageSampler3D("densityImage", 2, 2, 2);
     return TRUE;
 }
@@ -241,42 +242,8 @@ BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
     return TRUE;
 }
 
-BOOL VINIT_ShaderStorageBuffers(VulkanDataBuffer* ssbo_array) {
-    uint32_t imgw = (uint32_t)RawRendererRef()->dimensions.x;
-    uint32_t imgh = (uint32_t)RawRendererRef()->dimensions.y;
-    RayGenerator* raygens = EZ_ALLOC(imgw * imgh, sizeof(RayGenerator));
-    for (size_t i = 0; i < imgw * imgh; i++) raygens[i].tid = (uint32_t)-1;
-
-    VkDeviceSize bufferSize = sizeof(RayGenerator) * imgw * imgh;
-    VulkanDataBuffer stagingBuffer;
-    VUTIL_CreateBuffer(
-        bufferSize,
-        VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        &stagingBuffer);
-    void* data;
-    vkMapMemory(RawRendererRef()->vulkan.core.general.interface, stagingBuffer.memory, 0, bufferSize, 0, &data);
-    memcpy(data, raygens, (size_t)bufferSize);
-    vkUnmapMemory(RawRendererRef()->vulkan.core.general.interface, stagingBuffer.memory);
-
-    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        VUTIL_CreateBuffer(
-            bufferSize,
-            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-            &(ssbo_array[i]));
-        VUTIL_CopyBuffer(stagingBuffer.buffer, ssbo_array[i].buffer, bufferSize);
-    }
-
-    vkDestroyBuffer(RawRendererRef()->vulkan.core.general.interface, stagingBuffer.buffer, NULL);
-    vkFreeMemory(RawRendererRef()->vulkan.core.general.interface, stagingBuffer.memory, NULL);
-    EZ_FREE(raygens);
-    return TRUE;
-}
-
 BOOL VINIT_RenderData(VulkanRenderData* renderdata) {
     renderdata->descriptors = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VulkanDescriptors));
-	if (!VINIT_ShaderStorageBuffers(renderdata->ssbos)) return FALSE;
 	if (!VINIT_OverlaySSBOs(renderdata->overlay_ssbos)) return FALSE;
 	if (!VINIT_OverlayBridge(renderdata->overlay_bridge)) return FALSE;
 	if (!VINIT_Descriptors(renderdata->descriptors)) return FALSE;

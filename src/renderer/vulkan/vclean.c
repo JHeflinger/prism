@@ -48,7 +48,6 @@ void VCLEAN_General(VulkanGeneral* general) {
 
 void VCLEAN_RenderData(VulkanRenderData* renderdata) {
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        VUTIL_DestroyBuffer(renderdata->ssbos[i]);
 	    VUTIL_DestroyBuffer(renderdata->overlay_ssbos[i]);
     }
     for (size_t i = 0; i < RawRendererRef()->vulkan.core.shaders.size; i++) {

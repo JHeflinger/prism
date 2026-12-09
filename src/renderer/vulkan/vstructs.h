@@ -183,7 +183,6 @@ typedef struct {
 
 typedef struct {
     VulkanDescriptors* descriptors;
-    VulkanDataBuffer ssbos[CPUSWAP_LENGTH];
 	VulkanDataBuffer overlay_ssbos[CPUSWAP_LENGTH];
     VulkanDataBuffer overlay_bridge[CPUSWAP_LENGTH];
     void* overlay_mapped[CPUSWAP_LENGTH];

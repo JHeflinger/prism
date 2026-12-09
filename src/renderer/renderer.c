@@ -92,16 +92,14 @@ BOOL ResizeRenderer(size_t width, size_t height) {
     FindAndResizeImage("denoiseImageA", width, height);
     FindAndResizeImage("denoiseImageB", width, height);
     FindAndResizeImage("outputImage", width, height);
+    FindAndResizeSSBOs("RayGeneratorSSBOIn", width*height*sizeof(RayGenerator));
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
-        VUTIL_DestroyBuffer(g_renderer.vulkan.core.context.renderdata.ssbos[i]);
         UnloadRenderTexture(g_renderer.swapchain.target[i]);
     }
     VCLEAN_Bridge(g_renderer.vulkan.core.bridge);
     g_renderer.dimensions = (Vector2){ (float)width, (float)height };
     g_renderer.pixels = width * height;
-    BOOL result =
-        VINIT_ShaderStorageBuffers(g_renderer.vulkan.core.context.renderdata.ssbos) &&
-        VINIT_Bridge(g_renderer.vulkan.core.bridge);
+    BOOL result = VINIT_Bridge(g_renderer.vulkan.core.bridge);
     EZ_ASSERT(result, "Failed to rebuild renderer resources at %zux%zu", width, height);
     size_t bytes = width * height * 4;
     VkMappedMemoryRange flush[CPUSWAP_LENGTH] = { 0 };

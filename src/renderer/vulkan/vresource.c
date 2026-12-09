@@ -218,6 +218,26 @@ VulkanResourceHandle RegisterSingleSSBO(const char* name, size_t size) {
     return g_resources.size - 1;
 }
 
+VulkanResourceHandle RegisterSSBOs(const char* name, size_t size) {
+    if (ResourceExists(name)) {
+        logerror("Unable to register storage image \"%s\" - a resource has already been registered under that name!", name);
+        return FindResource(name);
+    }
+    if (size == 0) size = 1;
+    AbstractedResource ar = { 0 };
+    ar.type = STORAGE_BUFFER;
+    ar.size = size;
+    ar.writeable = FALSE;
+    ar.readable = FALSE;
+    ar.multiple = TRUE;
+    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
+        VUTIL_CreateStorageBuffer(size, 0, &(ar.buffers[i]));
+    }
+    ARRLIST_AbstractedResource_add(&g_resources, ar);
+    HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    return g_resources.size - 1;
+}
+
 BOOL ResourceExists(const char* name) {
     return HASHMAP_ResourceMap_has(&g_resource_mapping, MakeResourceName(name));
 }
@@ -259,6 +279,7 @@ VulkanDataBuffer* ResourceBuffers(VulkanResourceHandle handle) {
             return g_resources.data[handle].buffers;
         case STORAGE_BUFFER:
             if (!g_resources.data[handle].multiple) return &(g_resources.data[handle].single);
+            else return g_resources.data[handle].buffers;
         default: break;
     }
     EZ_ASSERT(FALSE, "Resource \"%d\" does not feature resource buffers", handle);
@@ -457,6 +478,33 @@ void ResizeSingleSSBO(VulkanResourceHandle handle, size_t size) {
     VUTIL_CreateStorageBuffer(ar->size, 0, &(ar->single));
 }
 
+BOOL FindAndResizeSSBOs(const char* name, size_t size) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find SSBO for resource \"%s\" - are you sure it has been registered?", name);
+        return FALSE;
+    }
+    ResizeSSBOs(FindResource(name), size);
+    return TRUE;
+}
+
+void ResizeSSBOs(VulkanResourceHandle handle, size_t size) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a multi-frame SSBO", handle);
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    ar->size = size;
+    if (g_syncer.open && !g_syncer.resizing) {
+        g_syncer.resizing = TRUE;
+        if (g_syncer.transferring) VUTIL_EndTransferCommands();
+        g_syncer.transferring = TRUE;
+        VUTIL_BeginTransferCommands();
+        vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
+    }
+    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
+        VUTIL_DestroyBuffer(ar->buffers[i]);
+        VUTIL_CreateStorageBuffer(ar->size, 0, &(ar->buffers[i]));
+    }
+}
+
 void OpenResourceUpdates() {
     g_syncer.resizing = FALSE;
     g_syncer.transferring = FALSE;
@@ -507,7 +555,9 @@ void DestroyVulkanResources() {
                 } break;
                 case STORAGE_BUFFER: if (!ar.multiple && j == 0) {
                     VUTIL_DestroyBuffer(ar.single);
-                } else if (ar.multiple) {} break;
+                } else if (ar.multiple) {
+                    VUTIL_DestroyBuffer(ar.buffers[j]);
+                } break;
                 default: break;
             }
         }
