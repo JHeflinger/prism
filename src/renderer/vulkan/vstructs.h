@@ -200,8 +200,6 @@ typedef struct {
 } VulkanImageSampler;
 
 typedef struct {
-    VulkanDataBuffer emissives;
-    VulkanDataBuffer aliases;
     VulkanDataBuffer gsss;
     VulkanDataBuffer textures;
 } VulkanGeometry;

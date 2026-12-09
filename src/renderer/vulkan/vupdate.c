@@ -46,12 +46,6 @@ static uint32_t DenoisePasses() {
     return 2u + (uint32_t)iterations;
 }
 
-static void UploadSceneList(const void* data, size_t stride, size_t size, size_t maxsize, VkBuffer buffer, uint32_t pending) {
-    if (stride * maxsize == 0) return;
-    if (!VUTIL_AsyncCopyHostToBuffer((void*)data, stride * size, stride * maxsize, buffer)) return;
-    PENDING(pending);
-}
-
 void VUPDT_Subsurface(VulkanDataBuffer* gsss) {
     static uint32_t empty[4] = { 0, 0, 0, 0 };
     const size_t gssssize = RawRendererRef()->geometry.gsss.size;
@@ -95,16 +89,6 @@ void VUPDT_Textures(VulkanDataBuffer* textures) {
     packed->size = words;
 }
 
-void VUPDT_Emissives(VulkanDataBuffer* emissives) {
-    UploadSceneList(RawRendererRef()->geometry.emissives.data, sizeof(TriangleID), RawRendererRef()->geometry.emissives.size,
-        RawRendererRef()->geometry.emissives.maxsize, emissives->buffer, TRANSFER_ACQUIRE_EMISSIVES);
-}
-
-void VUPDT_Aliases(VulkanDataBuffer* aliases) {
-    UploadSceneList(RawRendererRef()->geometry.aliases.data, sizeof(EmissionAlias), RawRendererRef()->geometry.aliases.size,
-        RawRendererRef()->geometry.aliases.maxsize, aliases->buffer, TRANSFER_ACQUIRE_ALIASES);
-}
-
 void VUPDT_RecordCommand(VkCommandBuffer command) {
     VkCommandBufferBeginInfo beginInfo = { 0 };
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -112,30 +96,6 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
     EZ_ASSERT(result == VK_SUCCESS, "Failed to begin recording command buffer!");
 
     // ownership aquisition
-    VulkanFamilyGroup families = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
-    if (RawRendererRef()->vulkan.core.transfer.pending) {
-        if (families.transfer.value != families.graphics.value) {
-            VkBufferMemoryBarrier barriers[64] = { 0 };
-            uint32_t count = 0;
-            #define MAYBE_ACQUIRE(flag, buf) \
-                if (RawRendererRef()->vulkan.core.transfer.pending & (flag)) { \
-                    barriers[count++] = (VkBufferMemoryBarrier){ \
-                        .sType               = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER, \
-                        .srcAccessMask       = 0, \
-                        .dstAccessMask       = VK_ACCESS_SHADER_READ_BIT, \
-                        .srcQueueFamilyIndex = families.transfer.value, \
-                        .dstQueueFamilyIndex = families.graphics.value, \
-                        .buffer              = (buf), \
-                        .size                = VK_WHOLE_SIZE \
-                    }; \
-                }
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_EMISSIVES, RawRendererRef()->vulkan.core.geometry.emissives.buffer)
-            MAYBE_ACQUIRE(TRANSFER_ACQUIRE_ALIASES, RawRendererRef()->vulkan.core.geometry.aliases.buffer)
-            #undef MAYBE_ACQUIRE
-            if (count > 0) vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, NULL, count, barriers, 0, NULL);
-        }
-        RawRendererRef()->vulkan.core.transfer.pending = 0;
-    }
     FlushTransferBarriers(command);
 
     // bvh configuration

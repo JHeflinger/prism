@@ -11,10 +11,6 @@ void VCLEAN_Subsurface(VulkanDataBuffer* gsss);
 
 void VCLEAN_Textures(VulkanDataBuffer* textures);
 
-void VCLEAN_Emissives(VulkanDataBuffer* emissives);
-
-void VCLEAN_Aliases(VulkanDataBuffer* aliases);
-
 void VCLEAN_Geometry(VulkanGeometry* geometry);
 
 void VCLEAN_Metadata(VulkanMetadata* metadata);

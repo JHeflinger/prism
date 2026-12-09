@@ -27,6 +27,8 @@ BOOL VINIT_Resources() {
     RegisterWriteSingleSSBO("LightSSBOIn", 0);
     RegisterWriteSingleSSBO("SkinSSBOIn", 0);
     RegisterWriteSingleSSBO("PoseSSBOIn", 0);
+    RegisterWriteSingleSSBO("EmissiveSSBOIn", 0);
+    RegisterWriteSingleSSBO("EmissionAliasSSBOIn", 0);
     RegisterSingleSSBO("TransformedNormalSSBOIn", 0);
     RegisterSingleSSBO("TransformedVertexSSBOIn", 0);
     RegisterSingleSSBO("SplatSSBOIn", 0);
@@ -432,18 +434,6 @@ BOOL VINIT_RenderContext(VulkanRenderContext* context) {
     return TRUE;
 }
 
-BOOL VINIT_Emissives(VulkanDataBuffer* emissives) {
-    VUTIL_CreateStorageBuffer(sizeof(TriangleID) * RawRendererRef()->geometry.emissives.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, emissives);
-    VUPDT_Emissives(emissives);
-    return TRUE;
-}
-
-BOOL VINIT_Aliases(VulkanDataBuffer* aliases) {
-    VUTIL_CreateStorageBuffer(sizeof(EmissionAlias) * RawRendererRef()->geometry.aliases.maxsize, VK_BUFFER_USAGE_TRANSFER_DST_BIT, aliases);
-    VUPDT_Aliases(aliases);
-    return TRUE;
-}
-
 BOOL VINIT_General(VulkanGeneral* general) {
 	// error check for validation layer support
     if (ENABLE_VK_VALIDATION_LAYERS && !VUTIL_CheckValidationLayerSupport()) {
@@ -587,8 +577,6 @@ BOOL VINIT_General(VulkanGeneral* general) {
 }
 
 BOOL VINIT_Geometry(VulkanGeometry* geometry) {
-	if (!VINIT_Emissives(&(geometry->emissives))) return FALSE;
-	if (!VINIT_Aliases(&(geometry->aliases))) return FALSE;
 	if (!VINIT_Subsurface(&(geometry->gsss))) return FALSE;
 	if (!VINIT_Textures(&(geometry->textures))) return FALSE;
     return TRUE;

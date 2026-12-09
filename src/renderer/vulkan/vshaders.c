@@ -141,7 +141,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.emissives.buffer)
+				&(FindResourceBuffers("EmissiveSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "EmissionAliasSSBOIn") == 0) {
@@ -149,7 +149,7 @@ static VulkanBoundVariable get_bound_variable(const char* name, size_t i, Variab
 			STORAGE_BUFFER,
 			(SchrodingRef) {
 				TRUE,
-				&(RawRendererRef()->vulkan.core.geometry.aliases.buffer)
+				&(FindResourceBuffers("EmissionAliasSSBOIn")->buffer)
 			},usage
 		};
 	} else if (strcmp(name, "MaterialSSBOIn") == 0) {

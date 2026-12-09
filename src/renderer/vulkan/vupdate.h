@@ -7,10 +7,6 @@ void VUPDT_Subsurface(VulkanDataBuffer* gsss);
 
 void VUPDT_Textures(VulkanDataBuffer* textures);
 
-void VUPDT_Emissives(VulkanDataBuffer* emissives);
-
-void VUPDT_Aliases(VulkanDataBuffer* aliases);
-
 void VUPDT_RecordCommand(VkCommandBuffer command);
 
 void VUPDT_DescriptorSets(VulkanDescriptors* descriptors);

@@ -17,14 +17,6 @@ void VCLEAN_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
 	ARRLIST_VulkanShaderPtr_clear(shaders);
 }
 
-void VCLEAN_Emissives(VulkanDataBuffer* emissives) {
-    VUTIL_DestroyBuffer(*emissives);
-}
-
-void VCLEAN_Aliases(VulkanDataBuffer* aliases) {
-    VUTIL_DestroyBuffer(*aliases);
-}
-
 void VCLEAN_Subsurface(VulkanDataBuffer* gsss) {
     VUTIL_DestroyBuffer(*gsss);
 }
@@ -34,8 +26,6 @@ void VCLEAN_Textures(VulkanDataBuffer* textures) {
 }
 
 void VCLEAN_Geometry(VulkanGeometry* geometry) {
-    VCLEAN_Emissives(&(geometry->emissives));
-    VCLEAN_Aliases(&(geometry->aliases));
     VCLEAN_Subsurface(&(geometry->gsss));
     VCLEAN_Textures(&(geometry->textures));
 }

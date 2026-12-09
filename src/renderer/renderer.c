@@ -197,8 +197,6 @@ void DestroyRenderer() {
 void Render() {
     static BOOL async_update = TRUE;
 	size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH;
-    BOOL resized_buffers = FALSE;
-    BOOL is_transferring = FALSE;
     BOOL is_pathtraciing = RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG;
 
     // update calculated sizes
@@ -331,54 +329,33 @@ void Render() {
         if (RendererCamera()->config.screenspace)
             g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
 
-        // upload emissives if needed
-        if (upload_emissives) {
-            if (g_renderer.geometry.changes.max_emissives != g_renderer.geometry.emissives.maxsize ||
-                g_renderer.geometry.changes.max_aliases != g_renderer.geometry.aliases.maxsize) {
-                g_renderer.geometry.changes.max_emissives = g_renderer.geometry.emissives.maxsize;
-                g_renderer.geometry.changes.max_aliases = g_renderer.geometry.aliases.maxsize;
-                if (!resized_buffers) {
-                    resized_buffers = TRUE;
-                    if (is_transferring) VUTIL_EndTransferCommands();
-                    is_transferring = TRUE;
-                    VUTIL_BeginTransferCommands();
-                    vkDeviceWaitIdle(g_renderer.vulkan.core.general.interface);
-                }
-                VCLEAN_Emissives(&(g_renderer.vulkan.core.geometry.emissives));
-                VINIT_Emissives(&(g_renderer.vulkan.core.geometry.emissives));
-                VCLEAN_Aliases(&(g_renderer.vulkan.core.geometry.aliases));
-                VINIT_Aliases(&(g_renderer.vulkan.core.geometry.aliases));
-            } else {
-                if (!is_transferring) { is_transferring = TRUE; VUTIL_BeginTransferCommands(); }
-                VUPDT_Emissives(&(g_renderer.vulkan.core.geometry.emissives));
-                VUPDT_Aliases(&(g_renderer.vulkan.core.geometry.aliases));
-            }
-        }
-
         // subsurface clouds
         if (SubsurfaceNeedsUpdate()) {
             VUPDT_Subsurface(&(g_renderer.vulkan.core.geometry.gsss));
-            resized_buffers = TRUE;
         }
 
         // textures
         if (TexturesNeedUpdate()) {
             VUPDT_Textures(&(g_renderer.vulkan.core.geometry.textures));
-            resized_buffers = TRUE;
             RendererCamera()->config.reset = TRUE;
         }
 
-        // dispatch transfer commands
-        if (is_transferring) VUTIL_EndTransferCommands();
-
-        // update all descriptor sets if needed
-        if (resized_buffers) {
-            VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.renderdata.descriptors);
-        }
-
-        if (!is_transferring) { // TODO: remove the condition!
+        if (TRUE) { // TODO: remove the condition!
             // open resource updates
             OpenResourceUpdates();
+
+            if (upload_emissives) {
+                FindAndUpdateSingleSSBO(
+                    "EmissiveSSBOIn",
+                    g_renderer.geometry.emissives.data,
+                    g_renderer.geometry.emissives.size * sizeof(TriangleID),
+                    g_renderer.geometry.emissives.maxsize * sizeof(TriangleID));
+                FindAndUpdateSingleSSBO(
+                    "EmissionAliasSSBOIn",
+                    g_renderer.geometry.aliases.data,
+                    g_renderer.geometry.aliases.size * sizeof(EmissionAlias),
+                    g_renderer.geometry.aliases.maxsize * sizeof(EmissionAlias));
+            }
 
             if (g_renderer.geometry.changes.update_normals) {
                 g_renderer.geometry.changes.update_normals = FALSE;
