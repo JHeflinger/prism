@@ -298,181 +298,192 @@ void Render() {
             }
         }
 
+        // open resource updates
+        OpenResourceUpdates();
+
         // set bvh reconstruction
         if (g_renderer.geometry.changes.update_vertices ||
             g_renderer.geometry.changes.update_triangles ||
             g_renderer.geometry.changes.update_meshes ||
             g_renderer.geometry.changes.update_poses ||
-            g_renderer.geometry.changes.update_splats)
+            g_renderer.geometry.changes.update_splats) {
             g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH;
-        if (RendererCamera()->config.screenspace)
-            g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
-
-        if (TRUE) { // TODO: remove the condition!
-            // open resource updates
-            OpenResourceUpdates();
-
-            if (TexturesNeedUpdate()) {
-                PackTextures();
-                ResolveTextureUpdate();
-                size_t bytes = g_renderer.geometry.textures.size * sizeof(uint32_t);
-                VkPhysicalDeviceProperties props = { 0 };
-                vkGetPhysicalDeviceProperties(g_renderer.vulkan.core.general.gpu, &props);
-                if (bytes > props.limits.maxStorageBufferRange) {
-                    logerror("Textures need %zu MB of GPU memory, but this GPU can bind at most %u MB in one buffer - textures are disabled until some are removed or downsized",
-                        bytes >> 20, props.limits.maxStorageBufferRange >> 20);
-                    ARRLIST_uint32_t_clear(&g_renderer.geometry.textures);
-                    ARRLIST_uint32_t_zero(&g_renderer.geometry.textures, 1);
-                    bytes = sizeof(uint32_t);
-                }
-                RendererCamera()->config.reset = TRUE;
-                FindAndUpdateSingleSSBO("TextureSSBOIn", g_renderer.geometry.textures.data, bytes, bytes);
-            }
-
-            if (SubsurfaceNeedsUpdate()) {
-                FindAndUpdateSingleSSBO(
-                    "SubsurfaceSSBOIn",
-                    g_renderer.geometry.gsss.data,
-                    g_renderer.geometry.gsss.size * sizeof(uint32_t),
-                    g_renderer.geometry.gsss.size * sizeof(uint32_t));
-                ResolveSubsurfaceUpdate();
-            }
-
-            if (upload_emissives) {
-                FindAndUpdateSingleSSBO(
-                    "EmissiveSSBOIn",
-                    g_renderer.geometry.emissives.data,
-                    g_renderer.geometry.emissives.size * sizeof(TriangleID),
-                    g_renderer.geometry.emissives.maxsize * sizeof(TriangleID));
-                FindAndUpdateSingleSSBO(
-                    "EmissionAliasSSBOIn",
-                    g_renderer.geometry.aliases.data,
-                    g_renderer.geometry.aliases.size * sizeof(EmissionAlias),
-                    g_renderer.geometry.aliases.maxsize * sizeof(EmissionAlias));
-            }
-
-            if (g_renderer.geometry.changes.update_normals) {
-                g_renderer.geometry.changes.update_normals = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "NormalSSBOIn",
-                    g_renderer.geometry.normals.data,
-                    g_renderer.geometry.normals.size * sizeof(vec4),
-                    g_renderer.geometry.normals.maxsize * sizeof(vec4));
-                FindAndResizeSingleSSBO("TransformedNormalSSBOIn", g_renderer.geometry.normals.maxsize * sizeof(vec4));
-            }
-
-            if (g_renderer.geometry.changes.update_uvs) {
-                g_renderer.geometry.changes.update_uvs = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "UVSSBOIn",
-                    g_renderer.geometry.uvs.data,
-                    g_renderer.geometry.uvs.size * sizeof(vec2),
-                    g_renderer.geometry.uvs.maxsize * sizeof(vec2));
-            }
-
-            if (g_renderer.geometry.changes.update_vertices) {
-                g_renderer.geometry.changes.update_vertices = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "VertexSSBOIn",
-                    g_renderer.geometry.vertices.data,
-                    g_renderer.geometry.vertices.size * sizeof(vec4),
-                    g_renderer.geometry.vertices.maxsize * sizeof(vec4));
-                FindAndResizeSingleSSBO("TransformedVertexSSBOIn", g_renderer.geometry.vertices.maxsize * sizeof(vec4));
-            }
-
-            if (g_renderer.geometry.changes.update_splats) {
-                g_renderer.geometry.changes.update_splats = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "SplatSourceSSBOIn",
-                    g_renderer.geometry.splats.data,
-                    g_renderer.geometry.splats.size * sizeof(GaussianSplat),
-                    g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
-                FindAndResizeSingleSSBO("SplatSSBOIn", g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
-            }
-
-            if (g_renderer.geometry.changes.update_simulation) {
-                g_renderer.geometry.changes.update_simulation = FALSE;
-                float temp[8] = { 0 };
-                FindAndWriteImageSampler3D("densityImage", SimSize(g_renderer.geometry.fluid) == 0 ? temp : g_renderer.geometry.fluid.density, g_renderer.geometry.fluid.width, g_renderer.geometry.fluid.length, g_renderer.geometry.fluid.height);
-            }
-
-            if (g_renderer.geometry.changes.update_materials) {
-                g_renderer.geometry.changes.update_materials = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "MaterialSSBOIn",
-                    g_renderer.geometry.materials.data,
-                    g_renderer.geometry.materials.size * sizeof(SurfaceMaterial),
-                    g_renderer.geometry.materials.maxsize * sizeof(SurfaceMaterial));
-            }
-
-            if (g_renderer.geometry.changes.update_lights) {
-                g_renderer.geometry.changes.update_lights = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "LightSSBOIn",
-                    g_renderer.geometry.lights.data,
-                    g_renderer.geometry.lights.size * sizeof(SceneLight),
-                    g_renderer.geometry.lights.maxsize * sizeof(SceneLight));
-            }
-
-            if (g_renderer.geometry.changes.update_skins) {
-                g_renderer.geometry.changes.update_skins = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "SkinSSBOIn",
-                    g_renderer.geometry.skins.data,
-                    g_renderer.geometry.skins.size * sizeof(VertexSkin),
-                    g_renderer.geometry.skins.maxsize * sizeof(VertexSkin));
-            }
-
-            if (g_renderer.geometry.changes.update_poses) {
-                g_renderer.geometry.changes.update_poses = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "PoseSSBOIn",
-                    g_renderer.geometry.poses.data,
-                    g_renderer.geometry.poses.size * sizeof(mat4),
-                    g_renderer.geometry.poses.maxsize * sizeof(mat4));
-            }
-
-            if (g_renderer.geometry.changes.update_meshes) { // TODO: there's gotta be an easier way to do this..., maybe bind relations to a resource?
-                g_renderer.geometry.changes.update_meshes = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "TransformsSSBOIn",
-                    g_renderer.geometry.meshes.data,
-                    g_renderer.geometry.meshes.size * sizeof(MeshDescriptor),
-                    g_renderer.geometry.meshes.maxsize * sizeof(MeshDescriptor));
-                UpdateTriangles(); // tmp
-            }
-
-            if (g_renderer.geometry.changes.update_triangles) {
-                g_renderer.geometry.changes.update_triangles = FALSE;
-                FindAndUpdateSingleSSBO(
-                    "TriangleSSBOIn",
-                    g_renderer.geometry.triangles.data,
-                    g_renderer.geometry.triangles.size * sizeof(Triangle),
-                    g_renderer.geometry.triangles.maxsize * sizeof(Triangle));
-                // WARN: this is currently bound to whenever trianlges update at all, not just when they resize!!
-                // original was if tri on resize
-                size_t fullcount = RawRendererRef()->geometry.triangles.maxsize + RawRendererRef()->geometry.splats.maxsize;
-                size_t maxcount = RawRendererRef()->geometry.triangles.maxsize > RawRendererRef()->geometry.splats.maxsize ? RawRendererRef()->geometry.triangles.maxsize : RawRendererRef()->geometry.splats.maxsize;
-                size_t groups = (size_t)ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
-                FindAndResizeSingleSSBO("WorkGroupHistorySSBOIn", 16 * sizeof(uint32_t) * groups);
-                FindAndResizeSingleSSBO("WorkGroupOffsetSSBOIn", 16 * sizeof(uint32_t) * groups);
-                FindAndResizeSingleSSBO("MortonSSBOIn", sizeof(uint32_t) * maxcount);
-                FindAndResizeSingleSSBO("IndexSSBOIn", sizeof(uint32_t) * maxcount);
-                FindAndResizeSingleSSBO("MortonSwapSSBOIn", sizeof(uint32_t) * maxcount);
-                FindAndResizeSingleSSBO("IndexSwapSSBOIn", sizeof(uint32_t) * maxcount);
-                FindAndResizeSingleSSBO("BoundingBoxSSBOIn", sizeof(AxisAlignedBoundingBox) * maxcount);
-                FindAndResizeSingleSSBO("BVHNodeSSBOIn", sizeof(BVHNode) * fullcount * 2);
-                FindAndResizeSingleSSBO("FlatBVHNodeSSBOIn", sizeof(FlatBVHNode) * fullcount * 2);
-                FindAndResizeSingleSSBO("TriangleMeshSSBOIn", sizeof(uint32_t) * maxcount);
-            } // TODO: fuck ok now we gotta figure out the bvh shit
-            // so to do thiis, we need to 1. implement transient ssbos and 2. add links/binds
-            // you should be able to basically bind an update flag, src data, fill, and capacity (which are unions of either a value or a func)
-            // thus for bvh we can bind the transient to the triangles update | splat update, as well as the triangle/splat maxsize.
-            // and emission alias too, we need to be able to differentiate between a hard update, so make sure the bvh resize is bound to the onresize condition of trianlges too
-
-            // close resource updates
-            CloseResourceUpdates();
+            size_t fullcount = RawRendererRef()->geometry.triangles.maxsize + RawRendererRef()->geometry.splats.maxsize;
+            size_t maxcount = RawRendererRef()->geometry.triangles.maxsize > RawRendererRef()->geometry.splats.maxsize ? RawRendererRef()->geometry.triangles.maxsize : RawRendererRef()->geometry.splats.maxsize;
+            size_t groups = (size_t)ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
+            FindAndResizeSingleSSBO("WorkGroupHistorySSBOIn", 16 * sizeof(uint32_t) * groups);
+            FindAndResizeSingleSSBO("WorkGroupOffsetSSBOIn", 16 * sizeof(uint32_t) * groups);
+            FindAndResizeSingleSSBO("MortonSSBOIn", sizeof(uint32_t) * maxcount);
+            FindAndResizeSingleSSBO("IndexSSBOIn", sizeof(uint32_t) * maxcount);
+            FindAndResizeSingleSSBO("MortonSwapSSBOIn", sizeof(uint32_t) * maxcount);
+            FindAndResizeSingleSSBO("IndexSwapSSBOIn", sizeof(uint32_t) * maxcount);
+            FindAndResizeSingleSSBO("BoundingBoxSSBOIn", sizeof(AxisAlignedBoundingBox) * maxcount);
+            FindAndResizeSingleSSBO("BVHNodeSSBOIn", sizeof(BVHNode) * fullcount * 2);
+            FindAndResizeSingleSSBO("FlatBVHNodeSSBOIn", sizeof(FlatBVHNode) * fullcount * 2);
+            FindAndResizeSingleSSBO("TriangleMeshSSBOIn", sizeof(uint32_t) * maxcount);
         }
+        if (RendererCamera()->config.screenspace) {
+            g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
+        }
+
+        // pack and update textures
+        if (TexturesNeedUpdate()) {
+            PackTextures();
+            ResolveTextureUpdate();
+            size_t bytes = g_renderer.geometry.textures.size * sizeof(uint32_t);
+            VkPhysicalDeviceProperties props = { 0 };
+            vkGetPhysicalDeviceProperties(g_renderer.vulkan.core.general.gpu, &props);
+            if (bytes > props.limits.maxStorageBufferRange) {
+                logerror("Textures need %zu MB of GPU memory, but this GPU can bind at most %u MB in one buffer - textures are disabled until some are removed or downsized",
+                    bytes >> 20, props.limits.maxStorageBufferRange >> 20);
+                ARRLIST_uint32_t_clear(&g_renderer.geometry.textures);
+                ARRLIST_uint32_t_zero(&g_renderer.geometry.textures, 1);
+                bytes = sizeof(uint32_t);
+            }
+            RendererCamera()->config.reset = TRUE;
+            FindAndUpdateSingleSSBO("TextureSSBOIn", g_renderer.geometry.textures.data, bytes, bytes);
+        }
+
+        // update subsurface clouds
+        if (SubsurfaceNeedsUpdate()) {
+            FindAndUpdateSingleSSBO(
+                "SubsurfaceSSBOIn",
+                g_renderer.geometry.gsss.data,
+                g_renderer.geometry.gsss.size * sizeof(uint32_t),
+                g_renderer.geometry.gsss.size * sizeof(uint32_t));
+            ResolveSubsurfaceUpdate();
+        }
+
+        // update emissives
+        if (upload_emissives) {
+            FindAndUpdateSingleSSBO(
+                "EmissiveSSBOIn",
+                g_renderer.geometry.emissives.data,
+                g_renderer.geometry.emissives.size * sizeof(TriangleID),
+                g_renderer.geometry.emissives.maxsize * sizeof(TriangleID));
+            FindAndUpdateSingleSSBO(
+                "EmissionAliasSSBOIn",
+                g_renderer.geometry.aliases.data,
+                g_renderer.geometry.aliases.size * sizeof(EmissionAlias),
+                g_renderer.geometry.aliases.maxsize * sizeof(EmissionAlias));
+        }
+
+        // update normals
+        if (g_renderer.geometry.changes.update_normals) {
+            g_renderer.geometry.changes.update_normals = FALSE;
+            FindAndUpdateSingleSSBO(
+                "NormalSSBOIn",
+                g_renderer.geometry.normals.data,
+                g_renderer.geometry.normals.size * sizeof(vec4),
+                g_renderer.geometry.normals.maxsize * sizeof(vec4));
+            FindAndResizeSingleSSBO("TransformedNormalSSBOIn", g_renderer.geometry.normals.maxsize * sizeof(vec4));
+        }
+
+        // update uvs
+        if (g_renderer.geometry.changes.update_uvs) {
+            g_renderer.geometry.changes.update_uvs = FALSE;
+            FindAndUpdateSingleSSBO(
+                "UVSSBOIn",
+                g_renderer.geometry.uvs.data,
+                g_renderer.geometry.uvs.size * sizeof(vec2),
+                g_renderer.geometry.uvs.maxsize * sizeof(vec2));
+        }
+
+        // update vertices
+        if (g_renderer.geometry.changes.update_vertices) {
+            g_renderer.geometry.changes.update_vertices = FALSE;
+            FindAndUpdateSingleSSBO(
+                "VertexSSBOIn",
+                g_renderer.geometry.vertices.data,
+                g_renderer.geometry.vertices.size * sizeof(vec4),
+                g_renderer.geometry.vertices.maxsize * sizeof(vec4));
+            FindAndResizeSingleSSBO("TransformedVertexSSBOIn", g_renderer.geometry.vertices.maxsize * sizeof(vec4));
+        }
+
+        // update splats
+        if (g_renderer.geometry.changes.update_splats) {
+            g_renderer.geometry.changes.update_splats = FALSE;
+            FindAndUpdateSingleSSBO(
+                "SplatSourceSSBOIn",
+                g_renderer.geometry.splats.data,
+                g_renderer.geometry.splats.size * sizeof(GaussianSplat),
+                g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
+            FindAndResizeSingleSSBO("SplatSSBOIn", g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
+        }
+
+        // update simulation
+        if (g_renderer.geometry.changes.update_simulation) {
+            g_renderer.geometry.changes.update_simulation = FALSE;
+            FindAndWriteImageSampler3D(
+                "densityImage",
+                g_renderer.geometry.fluid.density,
+                g_renderer.geometry.fluid.width,
+                g_renderer.geometry.fluid.length,
+                g_renderer.geometry.fluid.height);
+        }
+
+        // update materials
+        if (g_renderer.geometry.changes.update_materials) {
+            g_renderer.geometry.changes.update_materials = FALSE;
+            FindAndUpdateSingleSSBO(
+                "MaterialSSBOIn",
+                g_renderer.geometry.materials.data,
+                g_renderer.geometry.materials.size * sizeof(SurfaceMaterial),
+                g_renderer.geometry.materials.maxsize * sizeof(SurfaceMaterial));
+        }
+
+        // update lights
+        if (g_renderer.geometry.changes.update_lights) {
+            g_renderer.geometry.changes.update_lights = FALSE;
+            FindAndUpdateSingleSSBO(
+                "LightSSBOIn",
+                g_renderer.geometry.lights.data,
+                g_renderer.geometry.lights.size * sizeof(SceneLight),
+                g_renderer.geometry.lights.maxsize * sizeof(SceneLight));
+        }
+
+        // update skins
+        if (g_renderer.geometry.changes.update_skins) {
+            g_renderer.geometry.changes.update_skins = FALSE;
+            FindAndUpdateSingleSSBO(
+                "SkinSSBOIn",
+                g_renderer.geometry.skins.data,
+                g_renderer.geometry.skins.size * sizeof(VertexSkin),
+                g_renderer.geometry.skins.maxsize * sizeof(VertexSkin));
+        }
+
+        // update poses
+        if (g_renderer.geometry.changes.update_poses) {
+            g_renderer.geometry.changes.update_poses = FALSE;
+            FindAndUpdateSingleSSBO(
+                "PoseSSBOIn",
+                g_renderer.geometry.poses.data,
+                g_renderer.geometry.poses.size * sizeof(mat4),
+                g_renderer.geometry.poses.maxsize * sizeof(mat4));
+        }
+
+        // update meshes
+        if (g_renderer.geometry.changes.update_meshes) {
+            g_renderer.geometry.changes.update_meshes = FALSE;
+            FindAndUpdateSingleSSBO(
+                "TransformsSSBOIn",
+                g_renderer.geometry.meshes.data,
+                g_renderer.geometry.meshes.size * sizeof(MeshDescriptor),
+                g_renderer.geometry.meshes.maxsize * sizeof(MeshDescriptor));
+        }
+
+        // update triangles
+        if (g_renderer.geometry.changes.update_triangles) {
+            g_renderer.geometry.changes.update_triangles = FALSE;
+            FindAndUpdateSingleSSBO(
+                "TriangleSSBOIn",
+                g_renderer.geometry.triangles.data,
+                g_renderer.geometry.triangles.size * sizeof(Triangle),
+                g_renderer.geometry.triangles.maxsize * sizeof(Triangle));
+        }
+
+        // close resource updates
+        CloseResourceUpdates();
 
         // update uniform buffers
         {
