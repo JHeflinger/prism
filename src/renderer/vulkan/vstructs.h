@@ -182,12 +182,8 @@ typedef struct {
 } VulkanScheduler;
 
 typedef struct {
-    VulkanDescriptors* descriptors; // TODO: delete thjis struct and move descriptors alone
-} VulkanRenderData;
-
-typedef struct {
     VulkanPipeline pipeline;
-    VulkanRenderData renderdata;
+    VulkanDescriptors* descriptors;
 } VulkanRenderContext;
 
 typedef struct {

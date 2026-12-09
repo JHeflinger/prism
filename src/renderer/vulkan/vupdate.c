@@ -96,7 +96,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
                 RawRendererRef()->vulkan.core.context.pipeline.layout[i],
                 0,
                 1,
-                &(RawRendererRef()->vulkan.core.context.renderdata.descriptors[i].sets[RawRendererRef()->swapchain.index]),
+                &(RawRendererRef()->vulkan.core.context.descriptors[i].sets[RawRendererRef()->swapchain.index]),
                 0,
                 NULL);
             for (uint32_t pass = 0; pass < passes; pass++) {
@@ -155,7 +155,7 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
             RawRendererRef()->vulkan.core.context.pipeline.layout[i],
             0,
             1,
-            &(RawRendererRef()->vulkan.core.context.renderdata.descriptors[i].sets[RawRendererRef()->swapchain.index]),
+            &(RawRendererRef()->vulkan.core.context.descriptors[i].sets[RawRendererRef()->swapchain.index]),
             0,
             NULL);
         vkCmdDispatch(command, ceil((invocations) / ((float)INVOCATION_GROUP_SIZE)), 1, 1);

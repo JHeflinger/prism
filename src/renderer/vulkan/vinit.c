@@ -43,7 +43,7 @@ BOOL VINIT_Resources() {
     RegisterSingleSSBO("BoundingBoxSSBOIn", 0);
     RegisterSingleSSBO("BVHNodeSSBOIn", 0);
     RegisterSingleSSBO("FlatBVHNodeSSBOIn", 0);
-    RegisterSingleSSBO("BucketBaseSSBOIn", 0);
+    RegisterSingleSSBO("BucketBaseSSBOIn", sizeof(uint32_t) * 16);
     RegisterSingleSSBO("TriangleMeshSSBOIn", 0);
     RegisterSSBOs("RayGeneratorSSBOIn", RawRendererRef()->dimensions.x * RawRendererRef()->dimensions.y * sizeof(RayGenerator));
     RegisterReadSSBOs("OverlaySSBO", sizeof(OverlaySSBO));
@@ -218,12 +218,6 @@ BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
     return TRUE;
 }
 
-BOOL VINIT_RenderData(VulkanRenderData* renderdata) {
-    renderdata->descriptors = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VulkanDescriptors));
-	if (!VINIT_Descriptors(renderdata->descriptors)) return FALSE;
-    return TRUE;
-}
-
 BOOL VINIT_Pipeline(VulkanPipeline* pipeline) {
     pipeline->pipeline = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VkPipeline));
     pipeline->layout = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VkPipelineLayout));
@@ -250,7 +244,7 @@ BOOL VINIT_Pipeline(VulkanPipeline* pipeline) {
         VkPipelineLayoutCreateInfo layoutInfo = { 0 };
         layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
         layoutInfo.setLayoutCount = 1;
-        layoutInfo.pSetLayouts = &(RawRendererRef()->vulkan.core.context.renderdata.descriptors[i].layout);
+        layoutInfo.pSetLayouts = &(RawRendererRef()->vulkan.core.context.descriptors[i].layout);
         layoutInfo.pushConstantRangeCount = 1;
         layoutInfo.pPushConstantRanges = &pushRange;
 
@@ -346,7 +340,8 @@ BOOL VINIT_Transfer(VulkanTransfer* transfer) {
 }
 
 BOOL VINIT_RenderContext(VulkanRenderContext* context) {
-	if (!VINIT_RenderData(&(context->renderdata))) return FALSE;
+    context->descriptors = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VulkanDescriptors));
+	if (!VINIT_Descriptors(context->descriptors)) return FALSE;
 	if (!VINIT_Pipeline(&(context->pipeline))) return FALSE;
     return TRUE;
 }

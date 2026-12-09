@@ -11,8 +11,6 @@ void VCLEAN_Metadata(VulkanMetadata* metadata);
 
 void VCLEAN_General(VulkanGeneral* general);
 
-void VCLEAN_RenderData(VulkanRenderData* renderdata);
-
 void VCLEAN_RenderContext(VulkanRenderContext* context);
 
 void VCLEAN_Scheduler(VulkanScheduler* scheduler);

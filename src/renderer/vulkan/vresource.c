@@ -437,6 +437,7 @@ void ResizeImage(VulkanResourceHandle handle, size_t w, size_t h) {
     EZ_ASSERT(g_resources.data[handle].type == STORAGE_IMAGE, "Cannot resize resource \"%u\", it is not a storage image!", handle);
     EZ_ASSERT(w*h != 0, "Cannot resize %d, image cannot be of size zero!", (int)handle);
     AbstractedResource* ar = &(g_resources.data[handle]);
+    if (w == ar->w && h == ar->h) return;
     vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_DestroyImage(ar->images[i]);
@@ -528,6 +529,7 @@ void ResizeSingleSSBO(VulkanResourceHandle handle, size_t size) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a single SSBO", handle);
     AbstractedResource* ar = &(g_resources.data[handle]);
+    if (ar->size == size) return;
     ar->size = size;
     if (g_syncer.open && !g_syncer.resizing) {
         g_syncer.resizing = TRUE;
@@ -553,6 +555,7 @@ void ResizeSSBOs(VulkanResourceHandle handle, size_t size) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && g_resources.data[handle].multiple, "Cannot resize resource \"%u\", it is not a multi-frame SSBO", handle);
     AbstractedResource* ar = &(g_resources.data[handle]);
+    if (ar->size == size) return;
     ar->size = size;
     if (g_syncer.open && !g_syncer.resizing) {
         g_syncer.resizing = TRUE;
@@ -602,7 +605,7 @@ void CloseResourceUpdates() {
     g_syncer.open = FALSE;
     if (g_syncer.transferring) VUTIL_EndTransferCommands();
     if (g_syncer.resizing) {
-        VUPDT_DescriptorSetsAll(RawRendererRef()->vulkan.core.context.renderdata.descriptors);
+        VUPDT_DescriptorSetsAll(RawRendererRef()->vulkan.core.context.descriptors);
     }
 }
 

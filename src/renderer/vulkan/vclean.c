@@ -33,16 +33,12 @@ void VCLEAN_General(VulkanGeneral* general) {
     vkDestroyInstance(general->instance, NULL);
 }
 
-void VCLEAN_RenderData(VulkanRenderData* renderdata) {
-    for (size_t i = 0; i < RawRendererRef()->vulkan.core.shaders.size; i++) {
-        vkDestroyDescriptorPool(RawRendererRef()->vulkan.core.general.interface, renderdata->descriptors[i].pool, NULL);
-        vkDestroyDescriptorSetLayout(RawRendererRef()->vulkan.core.general.interface, renderdata->descriptors[i].layout, NULL);
-    }
-    EZ_FREE(renderdata->descriptors);
-}
-
 void VCLEAN_RenderContext(VulkanRenderContext* context) {
-    VCLEAN_RenderData(&(context->renderdata));
+    for (size_t i = 0; i < RawRendererRef()->vulkan.core.shaders.size; i++) {
+        vkDestroyDescriptorPool(RawRendererRef()->vulkan.core.general.interface, context->descriptors[i].pool, NULL);
+        vkDestroyDescriptorSetLayout(RawRendererRef()->vulkan.core.general.interface, context->descriptors[i].layout, NULL);
+    }
+    EZ_FREE(context->descriptors);
 
     for (size_t i = 0; i < RawRendererRef()->vulkan.core.shaders.size; i++) {
         vkDestroyPipeline(RawRendererRef()->vulkan.core.general.interface, context->pipeline.pipeline[i], NULL);

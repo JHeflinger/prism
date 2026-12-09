@@ -206,19 +206,6 @@ typedef struct {
 } CPUSwap;
 
 typedef struct {
-    size_t max_normals;
-    size_t max_uvs;
-    size_t max_vertices;
-    size_t max_triangles;
-    size_t max_splats;
-    size_t max_emissives;
-    size_t max_aliases;
-    size_t max_materials;
-    size_t max_lights;
-    size_t max_sim_size;
-    size_t max_meshes;
-    size_t max_skins;
-    size_t max_poses; // TODO: remove these by tracking the ssbos max size in the resources themselves
     BOOL update_normals;
     BOOL update_uvs;
     BOOL update_vertices;

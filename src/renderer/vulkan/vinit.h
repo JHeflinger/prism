@@ -15,8 +15,6 @@ BOOL VINIT_Syncro(VulkanSyncro* syncro);
 
 BOOL VINIT_Descriptors(VulkanDescriptors* descriptors);
 
-BOOL VINIT_RenderData(VulkanRenderData* renderdata);
-
 BOOL VINIT_Pipeline(VulkanPipeline* pipeline);
 
 BOOL VINIT_Scheduler(VulkanScheduler* scheduler);

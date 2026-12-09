@@ -16,6 +16,9 @@ make use of transient memory
 split barriers...
 
 2. make it so you can easily register a known vulkan bound variable (general resource allocator time?)
+    - general resource allocator:
+      a. move descriptor sets to dynamically resize and be managed by resource system
+      b. add in auto update hooks, properly sort out the bvh bullshit
 3. compile rendergraph
 4. verify rendergraph!
 5. record rendergraph

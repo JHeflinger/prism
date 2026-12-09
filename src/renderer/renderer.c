@@ -99,7 +99,7 @@ BOOL ResizeRenderer(size_t width, size_t height) {
     g_renderer.dimensions = (Vector2){ (float)width, (float)height };
     g_renderer.pixels = width * height;
     glBindTexture(GL_TEXTURE_2D, 0);
-    VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.renderdata.descriptors);
+    VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.descriptors);
     SetViewportSlice(width, height);
     RendererCamera()->config.reset = TRUE;
     loginfo("Renderer resolution set to %zux%zu", width, height);
@@ -358,7 +358,7 @@ void Render() {
                     g_renderer.geometry.normals.data,
                     g_renderer.geometry.normals.size * sizeof(vec4),
                     g_renderer.geometry.normals.maxsize * sizeof(vec4));
-                FindAndResizeSingleSSBO("TransformedNormalSSBOIn", g_renderer.geometry.normals.maxsize * sizeof(vec4)); // TODO: tbh we can probably actually just SHOULD make this ignore resize if same maxsize durr 
+                FindAndResizeSingleSSBO("TransformedNormalSSBOIn", g_renderer.geometry.normals.maxsize * sizeof(vec4));
             }
 
             if (g_renderer.geometry.changes.update_uvs) {
@@ -463,7 +463,6 @@ void Render() {
                 FindAndResizeSingleSSBO("BoundingBoxSSBOIn", sizeof(AxisAlignedBoundingBox) * maxcount);
                 FindAndResizeSingleSSBO("BVHNodeSSBOIn", sizeof(BVHNode) * fullcount * 2);
                 FindAndResizeSingleSSBO("FlatBVHNodeSSBOIn", sizeof(FlatBVHNode) * fullcount * 2);
-                FindAndResizeSingleSSBO("BucketBaseSSBOIn", sizeof(uint32_t) * 16); // TODO: this is redundant actually, remove this and initialize it properly and just never have to update it
                 FindAndResizeSingleSSBO("TriangleMeshSSBOIn", sizeof(uint32_t) * maxcount);
             } // TODO: fuck ok now we gotta figure out the bvh shit
             // so to do thiis, we need to 1. implement transient ssbos and 2. add links/binds
