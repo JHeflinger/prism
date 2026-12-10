@@ -1,0 +1,11 @@
+name = fly
+description = Gaussian splat fly with IBL lighting
+scene = tests/tests/prism/scenes/fly.prism
+truth = tests/tests/prism/truth/fly.png
+samples = 512
+min_ssim = 0.90
+min_psnr =
+max_rmse =
+max_render_time =
+tags =
+enabled = true

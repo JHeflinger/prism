@@ -871,6 +871,36 @@ void SyncBoundResources() {
     EZ_FREE(triggered);
 }
 
+VulkanBoundVariable GetResourceVariable(const char* name, VariableUsageType usage, size_t frame) {
+    VulkanResourceHandle handle = FindResource(name);
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource name \"%s\"! Are you sure it was registered?", name);
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    VulkanBoundVariable var = { 0 };
+    var.usage = usage;
+    var.type = ar->type;
+    var.data.reference = TRUE;
+    switch (ar->type) {
+        case UNIFORM_BUFFER: {
+            var.data.value = &(FindResourceBuffers(name)[frame].buffer);
+        } break;
+        case IMAGE_SAMPLER: {
+            var.data.value = FindResourceImageSampler(name);
+        } break;
+        case STORAGE_BUFFER: {
+            if (ar->multiple) {
+				var.data.value = &(FindResourceBuffers(name)[frame].buffer);
+            } else {
+				var.data.value = &(FindResourceBuffers(name)->buffer);
+            }
+        } break;
+        case STORAGE_IMAGE: {
+			var.data.value = &(FindResourceImages(name)[frame].view);
+        } break;
+        default: EZ_ASSERT(FALSE, "Unhandled resource variable type detected!");
+    }
+    return var;
+}
+
 void DestroyVulkanResources() {
     for (size_t i = 0; i < g_resources.size; i++) {
         AbstractedResource ar = g_resources.data[i];

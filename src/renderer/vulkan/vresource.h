@@ -100,6 +100,8 @@ void CloseReadableResources();
 
 void SyncBoundResources();
 
+VulkanBoundVariable GetResourceVariable(const char* name, VariableUsageType usage, size_t frame);
+
 void DestroyVulkanResources();
 
 #endif
