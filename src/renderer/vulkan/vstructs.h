@@ -10,8 +10,8 @@ typedef struct {
 } VulkanImage;
 
 typedef struct {
-    Schrodingnum graphics;
-    Schrodingnum transfer;
+    SchrodingNum graphics;
+    SchrodingNum transfer;
 } VulkanFamilyGroup;
 
 typedef struct {
@@ -209,11 +209,6 @@ typedef enum {
     READ_ONLY,
     WRITE_ONLY
 } VariableUsageType;
-
-typedef struct {
-	BOOL reference;
-	void* value;
-} SchrodingRef;
 
 typedef struct {
 	VulkanResourceType type;

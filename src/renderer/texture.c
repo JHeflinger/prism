@@ -33,7 +33,7 @@ static size_t g_texture_count = 0;
 static size_t g_texture_capacity = 0;
 static char** g_texture_names = NULL; // [0] = "None", [i + 1] = texture i
 static char g_none_label[] = "None";
-static BOOL g_textures_dirty = FALSE;
+static BOOL g_textures_dirty = TRUE; // upload first blank header
 
 static char* g_mipfilter_labels[] = { "box", "tent", "gaussian", "mitchell", "lanczos", "kaiser" };
 static char* g_wrap_labels[] = { "repeat", "clamp", "mirror" };
@@ -654,6 +654,11 @@ void PackTextures() {
 
 void ResolveTextureUpdate() {
     g_textures_dirty = FALSE;
+}
+
+BOOL CheckAndResolveTextureUpdate(BOOL resolve) {
+    if (resolve) ResolveTextureUpdate();
+    return TexturesNeedUpdate();
 }
 
 char** MipFilterLabels() {

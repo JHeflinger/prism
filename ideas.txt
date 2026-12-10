@@ -17,11 +17,18 @@ split barriers...
 
 2. make it so you can easily register a known vulkan bound variable (general resource allocator time?)
     - general resource allocator:
-      a. move descriptor sets to dynamically resize and be managed by resource system
       b. add in auto update hooks, properly sort out the bvh bullshit
 3. compile rendergraph
 4. verify rendergraph!
 5. record rendergraph
 6. all the other rendergraph functions
 7. use rendergraph
+      a. move descriptor sets to dynamically resize and be managed by resource system
+      b. delete vupdate
+      c. combine vinit and vclean
 8. dont forget to remove old shaderrs impl
+
+
+Do you notice grid like patterns you see around the corners? You can remove them by swapping the order of step size in your atrous passes.
+Instead of 1, 2, 4, 8, 16
+You do 1, 16, 8, 4, 2

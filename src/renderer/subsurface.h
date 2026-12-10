@@ -98,4 +98,6 @@ BOOL SubsurfaceNeedsUpdate();
 
 void ResolveSubsurfaceUpdate();
 
+BOOL CheckAndResolveSubsurfaceUpdate(BOOL resolve);
+
 #endif

@@ -98,7 +98,10 @@ BOOL ResizeRenderer(size_t width, size_t height) {
     }
     g_renderer.dimensions = (Vector2){ (float)width, (float)height };
     g_renderer.pixels = width * height;
-    glBindTexture(GL_TEXTURE_2D, 0);
+    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
+        g_renderer.swapchain.target[i] = LoadRenderTexture(width, height);
+        EZ_ASSERT(IsRenderTextureValid(g_renderer.swapchain.target[i]), "Unable to load target texture");
+    }
     VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.descriptors);
     SetViewportSlice(width, height);
     RendererCamera()->config.reset = TRUE;
@@ -176,81 +179,13 @@ void DestroyRenderer() {
 void Render() {
     static BOOL async_update = TRUE;
 	const size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH;
-    BOOL is_pathtraciing = RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG;
 
     // update calculated sizes
     g_renderer.geometry.maxprimitives = g_renderer.geometry.triangles.size + g_renderer.geometry.splats.size;
     g_renderer.geometry.mostprimitives = g_renderer.geometry.triangles.size > g_renderer.geometry.splats.size ? g_renderer.geometry.triangles.size : g_renderer.geometry.splats.size;
 
     // animations
-    g_renderer.geometry.changes.update_poses |= PlayAnimations(&(g_renderer.geometry));
-
-    // emissive alias refresh
-    BOOL updated_emissives = FALSE;
-    if (g_renderer.geometry.changes.refresh_emissives && is_pathtraciing) {
-        g_renderer.geometry.changes.refresh_emissives = FALSE;
-        ARRLIST_TriangleID_wipe(&(g_renderer.geometry.emissives));
-        for (size_t i = 0; i < g_renderer.geometry.triangles.size; i++)
-            if (MaterialReference(TriangleReference(i)->material)->emission[0] != 0.0f ||
-                MaterialReference(TriangleReference(i)->material)->emission[1] != 0.0f ||
-                MaterialReference(TriangleReference(i)->material)->emission[2] != 0.0f)
-                ARRLIST_TriangleID_add(&(g_renderer.geometry.emissives), i);
-        UpdateEmissives();
-    }
-    if (g_renderer.geometry.changes.update_emissives && is_pathtraciing) {
-        g_renderer.geometry.changes.update_emissives = FALSE;
-        updated_emissives = TRUE;
-        ARRLIST_EmissionAlias_wipe(&(g_renderer.geometry.aliases));
-        float total = 0.0f;
-        size_t ns = 0;
-        size_t nl = 0;
-        float* areas = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(float));
-        float* q = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(float));
-        size_t* small = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(size_t));
-        size_t* large = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(size_t));
-        for (size_t i = 0; i < g_renderer.geometry.emissives.size; i++) {
-            Triangle* triangle = TriangleReference(g_renderer.geometry.emissives.data[i]);
-            mat4 transform = { 0 };
-            if (!FindTriangleTransform(g_renderer.geometry.emissives.data[i], transform)) continue;
-            float area = Luminance(g_renderer.geometry.materials.data[triangle->material].emission) * TriangleTransformedArea(VertexReference(triangle->a), VertexReference(triangle->b), VertexReference(triangle->c), transform);
-            total += area;
-            areas[i] = area;
-        }
-        for (size_t i = 0; i < g_renderer.geometry.emissives.size; i++) {
-            EmissionAlias alias = { 0 };
-            alias.pmf = areas[i] / total;
-            q[i] = alias.pmf * (float)(g_renderer.geometry.emissives.size);
-            if (q[i] < 1.0f) small[ns++] = i;
-            else large[nl++] = i;
-            ARRLIST_EmissionAlias_add(&(g_renderer.geometry.aliases), alias);
-        }
-        while (ns && nl) {
-            size_t s = small[--ns];
-            size_t l = large[nl - 1];
-            g_renderer.geometry.aliases.data[s].probability = q[s];
-            g_renderer.geometry.aliases.data[s].alias = (uint32_t)l;
-            q[l] -= 1.0f - q[s];
-            if (q[l] < 1.0f) {
-                nl--;
-                small[ns++] = l;
-            }
-        }
-        while (nl) {
-            size_t l = large[--nl];
-            g_renderer.geometry.aliases.data[l].probability = 1.0f;
-            g_renderer.geometry.aliases.data[l].alias = (uint32_t)l;
-        }
-        while (ns) {
-            size_t s = small[--ns];
-            g_renderer.geometry.aliases.data[s].probability = 1.0f;
-            g_renderer.geometry.aliases.data[s].alias = (uint32_t)s;
-        }
-        EZ_FREE(areas);
-        EZ_FREE(q);
-        EZ_FREE(small);
-        EZ_FREE(large);
-    }
-    BOOL upload_emissives = updated_emissives;
+    g_renderer.geometry.changes.update_poses |= PlayAnimations(&(g_renderer.geometry)); 
 
     // update render frame time;
     g_rft += GetFrameTime() / ((float)(RendererCamera()->config.multiplier));
@@ -262,6 +197,69 @@ void Render() {
     if (async_update) {
         // profile for stats
         ez_begin_profile(&(g_renderer.stats.profile));
+
+        // emissive alias refresh
+        if (g_renderer.geometry.changes.refresh_emissives) {
+            g_renderer.geometry.changes.refresh_emissives = FALSE;
+            ARRLIST_TriangleID_wipe(&(g_renderer.geometry.emissives));
+            for (size_t i = 0; i < g_renderer.geometry.triangles.size; i++)
+                if (MaterialReference(TriangleReference(i)->material)->emission[0] != 0.0f ||
+                    MaterialReference(TriangleReference(i)->material)->emission[1] != 0.0f ||
+                    MaterialReference(TriangleReference(i)->material)->emission[2] != 0.0f)
+                    ARRLIST_TriangleID_add(&(g_renderer.geometry.emissives), i);
+            UpdateEmissives();
+        }
+        if (g_renderer.geometry.changes.update_emissives) {
+            ARRLIST_EmissionAlias_wipe(&(g_renderer.geometry.aliases));
+            float total = 0.0f;
+            size_t ns = 0;
+            size_t nl = 0;
+            float* areas = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(float));
+            float* q = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(float));
+            size_t* small = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(size_t));
+            size_t* large = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(size_t));
+            for (size_t i = 0; i < g_renderer.geometry.emissives.size; i++) {
+                Triangle* triangle = TriangleReference(g_renderer.geometry.emissives.data[i]);
+                mat4 transform = { 0 };
+                if (!FindTriangleTransform(g_renderer.geometry.emissives.data[i], transform)) continue;
+                float area = Luminance(g_renderer.geometry.materials.data[triangle->material].emission) * TriangleTransformedArea(VertexReference(triangle->a), VertexReference(triangle->b), VertexReference(triangle->c), transform);
+                total += area;
+                areas[i] = area;
+            }
+            for (size_t i = 0; i < g_renderer.geometry.emissives.size; i++) {
+                EmissionAlias alias = { 0 };
+                alias.pmf = areas[i] / total;
+                q[i] = alias.pmf * (float)(g_renderer.geometry.emissives.size);
+                if (q[i] < 1.0f) small[ns++] = i;
+                else large[nl++] = i;
+                ARRLIST_EmissionAlias_add(&(g_renderer.geometry.aliases), alias);
+            }
+            while (ns && nl) {
+                size_t s = small[--ns];
+                size_t l = large[nl - 1];
+                g_renderer.geometry.aliases.data[s].probability = q[s];
+                g_renderer.geometry.aliases.data[s].alias = (uint32_t)l;
+                q[l] -= 1.0f - q[s];
+                if (q[l] < 1.0f) {
+                    nl--;
+                    small[ns++] = l;
+                }
+            }
+            while (nl) {
+                size_t l = large[--nl];
+                g_renderer.geometry.aliases.data[l].probability = 1.0f;
+                g_renderer.geometry.aliases.data[l].alias = (uint32_t)l;
+            }
+            while (ns) {
+                size_t s = small[--ns];
+                g_renderer.geometry.aliases.data[s].probability = 1.0f;
+                g_renderer.geometry.aliases.data[s].alias = (uint32_t)s;
+            }
+            EZ_FREE(areas);
+            EZ_FREE(q);
+            EZ_FREE(small);
+            EZ_FREE(large);
+        }
 
         // recompute min/max
         if (g_renderer.geometry.changes.update_meshes || g_renderer.geometry.changes.update_vertices || g_renderer.geometry.changes.update_splats) {
@@ -298,38 +296,9 @@ void Render() {
             }
         }
 
-        // open resource updates
-        OpenResourceUpdates();
-
-        // set bvh reconstruction
-        if (g_renderer.geometry.changes.update_vertices ||
-            g_renderer.geometry.changes.update_triangles ||
-            g_renderer.geometry.changes.update_meshes ||
-            g_renderer.geometry.changes.update_poses ||
-            g_renderer.geometry.changes.update_splats) {
-            g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH;
-            size_t fullcount = RawRendererRef()->geometry.triangles.maxsize + RawRendererRef()->geometry.splats.maxsize;
-            size_t maxcount = RawRendererRef()->geometry.triangles.maxsize > RawRendererRef()->geometry.splats.maxsize ? RawRendererRef()->geometry.triangles.maxsize : RawRendererRef()->geometry.splats.maxsize;
-            size_t groups = (size_t)ceil(maxcount / (float)INVOCATION_GROUP_SIZE);
-            FindAndResizeSingleSSBO("WorkGroupHistorySSBOIn", 16 * sizeof(uint32_t) * groups);
-            FindAndResizeSingleSSBO("WorkGroupOffsetSSBOIn", 16 * sizeof(uint32_t) * groups);
-            FindAndResizeSingleSSBO("MortonSSBOIn", sizeof(uint32_t) * maxcount);
-            FindAndResizeSingleSSBO("IndexSSBOIn", sizeof(uint32_t) * maxcount);
-            FindAndResizeSingleSSBO("MortonSwapSSBOIn", sizeof(uint32_t) * maxcount);
-            FindAndResizeSingleSSBO("IndexSwapSSBOIn", sizeof(uint32_t) * maxcount);
-            FindAndResizeSingleSSBO("BoundingBoxSSBOIn", sizeof(AxisAlignedBoundingBox) * maxcount);
-            FindAndResizeSingleSSBO("BVHNodeSSBOIn", sizeof(BVHNode) * fullcount * 2);
-            FindAndResizeSingleSSBO("FlatBVHNodeSSBOIn", sizeof(FlatBVHNode) * fullcount * 2);
-            FindAndResizeSingleSSBO("TriangleMeshSSBOIn", sizeof(uint32_t) * maxcount);
-        }
-        if (RendererCamera()->config.screenspace) {
-            g_renderer.geometry.changes.update_bvh = CPUSWAP_LENGTH * 2; // double, so if we turn off itll update bvh back to original
-        }
-
         // pack and update textures
         if (TexturesNeedUpdate()) {
             PackTextures();
-            ResolveTextureUpdate();
             size_t bytes = g_renderer.geometry.textures.size * sizeof(uint32_t);
             VkPhysicalDeviceProperties props = { 0 };
             vkGetPhysicalDeviceProperties(g_renderer.vulkan.core.general.gpu, &props);
@@ -341,146 +310,13 @@ void Render() {
                 bytes = sizeof(uint32_t);
             }
             RendererCamera()->config.reset = TRUE;
-            FindAndUpdateSingleSSBO("TextureSSBOIn", g_renderer.geometry.textures.data, bytes, bytes);
         }
 
-        // update subsurface clouds
-        if (SubsurfaceNeedsUpdate()) {
-            FindAndUpdateSingleSSBO(
-                "SubsurfaceSSBOIn",
-                g_renderer.geometry.gsss.data,
-                g_renderer.geometry.gsss.size * sizeof(uint32_t),
-                g_renderer.geometry.gsss.size * sizeof(uint32_t));
-            ResolveSubsurfaceUpdate();
-        }
+        // open resource updates
+        OpenResourceUpdates();
 
-        // update emissives
-        if (upload_emissives) {
-            FindAndUpdateSingleSSBO(
-                "EmissiveSSBOIn",
-                g_renderer.geometry.emissives.data,
-                g_renderer.geometry.emissives.size * sizeof(TriangleID),
-                g_renderer.geometry.emissives.maxsize * sizeof(TriangleID));
-            FindAndUpdateSingleSSBO(
-                "EmissionAliasSSBOIn",
-                g_renderer.geometry.aliases.data,
-                g_renderer.geometry.aliases.size * sizeof(EmissionAlias),
-                g_renderer.geometry.aliases.maxsize * sizeof(EmissionAlias));
-        }
-
-        // update normals
-        if (g_renderer.geometry.changes.update_normals) {
-            g_renderer.geometry.changes.update_normals = FALSE;
-            FindAndUpdateSingleSSBO(
-                "NormalSSBOIn",
-                g_renderer.geometry.normals.data,
-                g_renderer.geometry.normals.size * sizeof(vec4),
-                g_renderer.geometry.normals.maxsize * sizeof(vec4));
-            FindAndResizeSingleSSBO("TransformedNormalSSBOIn", g_renderer.geometry.normals.maxsize * sizeof(vec4));
-        }
-
-        // update uvs
-        if (g_renderer.geometry.changes.update_uvs) {
-            g_renderer.geometry.changes.update_uvs = FALSE;
-            FindAndUpdateSingleSSBO(
-                "UVSSBOIn",
-                g_renderer.geometry.uvs.data,
-                g_renderer.geometry.uvs.size * sizeof(vec2),
-                g_renderer.geometry.uvs.maxsize * sizeof(vec2));
-        }
-
-        // update vertices
-        if (g_renderer.geometry.changes.update_vertices) {
-            g_renderer.geometry.changes.update_vertices = FALSE;
-            FindAndUpdateSingleSSBO(
-                "VertexSSBOIn",
-                g_renderer.geometry.vertices.data,
-                g_renderer.geometry.vertices.size * sizeof(vec4),
-                g_renderer.geometry.vertices.maxsize * sizeof(vec4));
-            FindAndResizeSingleSSBO("TransformedVertexSSBOIn", g_renderer.geometry.vertices.maxsize * sizeof(vec4));
-        }
-
-        // update splats
-        if (g_renderer.geometry.changes.update_splats) {
-            g_renderer.geometry.changes.update_splats = FALSE;
-            FindAndUpdateSingleSSBO(
-                "SplatSourceSSBOIn",
-                g_renderer.geometry.splats.data,
-                g_renderer.geometry.splats.size * sizeof(GaussianSplat),
-                g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
-            FindAndResizeSingleSSBO("SplatSSBOIn", g_renderer.geometry.splats.maxsize * sizeof(GaussianSplat));
-        }
-
-        // update simulation
-        if (g_renderer.geometry.changes.update_simulation) {
-            g_renderer.geometry.changes.update_simulation = FALSE;
-            FindAndWriteImageSampler3D(
-                "densityImage",
-                g_renderer.geometry.fluid.density,
-                g_renderer.geometry.fluid.width,
-                g_renderer.geometry.fluid.length,
-                g_renderer.geometry.fluid.height);
-        }
-
-        // update materials
-        if (g_renderer.geometry.changes.update_materials) {
-            g_renderer.geometry.changes.update_materials = FALSE;
-            FindAndUpdateSingleSSBO(
-                "MaterialSSBOIn",
-                g_renderer.geometry.materials.data,
-                g_renderer.geometry.materials.size * sizeof(SurfaceMaterial),
-                g_renderer.geometry.materials.maxsize * sizeof(SurfaceMaterial));
-        }
-
-        // update lights
-        if (g_renderer.geometry.changes.update_lights) {
-            g_renderer.geometry.changes.update_lights = FALSE;
-            FindAndUpdateSingleSSBO(
-                "LightSSBOIn",
-                g_renderer.geometry.lights.data,
-                g_renderer.geometry.lights.size * sizeof(SceneLight),
-                g_renderer.geometry.lights.maxsize * sizeof(SceneLight));
-        }
-
-        // update skins
-        if (g_renderer.geometry.changes.update_skins) {
-            g_renderer.geometry.changes.update_skins = FALSE;
-            FindAndUpdateSingleSSBO(
-                "SkinSSBOIn",
-                g_renderer.geometry.skins.data,
-                g_renderer.geometry.skins.size * sizeof(VertexSkin),
-                g_renderer.geometry.skins.maxsize * sizeof(VertexSkin));
-        }
-
-        // update poses
-        if (g_renderer.geometry.changes.update_poses) {
-            g_renderer.geometry.changes.update_poses = FALSE;
-            FindAndUpdateSingleSSBO(
-                "PoseSSBOIn",
-                g_renderer.geometry.poses.data,
-                g_renderer.geometry.poses.size * sizeof(mat4),
-                g_renderer.geometry.poses.maxsize * sizeof(mat4));
-        }
-
-        // update meshes
-        if (g_renderer.geometry.changes.update_meshes) {
-            g_renderer.geometry.changes.update_meshes = FALSE;
-            FindAndUpdateSingleSSBO(
-                "TransformsSSBOIn",
-                g_renderer.geometry.meshes.data,
-                g_renderer.geometry.meshes.size * sizeof(MeshDescriptor),
-                g_renderer.geometry.meshes.maxsize * sizeof(MeshDescriptor));
-        }
-
-        // update triangles
-        if (g_renderer.geometry.changes.update_triangles) {
-            g_renderer.geometry.changes.update_triangles = FALSE;
-            FindAndUpdateSingleSSBO(
-                "TriangleSSBOIn",
-                g_renderer.geometry.triangles.data,
-                g_renderer.geometry.triangles.size * sizeof(Triangle),
-                g_renderer.geometry.triangles.maxsize * sizeof(Triangle));
-        }
+        // sync bound resources
+        SyncBoundResources();
 
         // close resource updates
         CloseResourceUpdates();

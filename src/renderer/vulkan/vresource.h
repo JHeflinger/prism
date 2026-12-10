@@ -70,6 +70,18 @@ BOOL FindAndResizeSSBOs(const char* name, size_t size);
 
 void ResizeSSBOs(VulkanResourceHandle handle, size_t size);
 
+BOOL FindAndBindUpdateSingleSSBO(const char* name, void** srcptr, SchrodingBool onupdate, SchrodingRef size, SchrodingRef maxsize, size_t stride);
+
+void BindUpdateSingleSSBO(VulkanResourceHandle handle, void** srcptr, SchrodingBool onupdate, SchrodingRef size, SchrodingRef maxsize, size_t stride);
+
+BOOL FindAndBindResizeSingleSSBO(const char* name, SchrodingBool onupdate, SchrodingRef size, size_t stride);
+
+void BindResizeSingleSSBO(VulkanResourceHandle handle, SchrodingBool onupdate, SchrodingRef size, size_t stride);
+
+BOOL FindAndBindWriteSampler3D(const char* name, void** srcptr, SchrodingBool onupdate, SchrodingRef w, SchrodingRef l, SchrodingRef h);
+
+void BindWriteSampler3D(VulkanResourceHandle handle, void** srcptr, SchrodingBool onupdate, SchrodingRef w, SchrodingRef l, SchrodingRef h);
+
 VulkanResourceMapping FindAndReadResource(const char* name);
 
 VulkanResourceMapping ReadResource(VulkanResourceHandle handle);
@@ -85,6 +97,8 @@ void StageReadableBarriers(VkCommandBuffer command);
 void OpenReadableResources();
 
 void CloseReadableResources();
+
+void SyncBoundResources();
 
 void DestroyVulkanResources();
 

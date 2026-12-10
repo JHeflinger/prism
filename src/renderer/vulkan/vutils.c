@@ -83,12 +83,12 @@ VulkanFamilyGroup VUTIL_FindQueueFamilies(VkPhysicalDevice gpu) {
     for (uint32_t i = 0; i < count; i++) {
         if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
             (families[i].queueFlags & VK_QUEUE_COMPUTE_BIT)) {
-            group.graphics = (Schrodingnum){ i, TRUE };
+            group.graphics = (SchrodingNum){ i, TRUE };
         }
         if ((families[i].queueFlags & VK_QUEUE_TRANSFER_BIT) &&
            !(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
            !(families[i].queueFlags & VK_QUEUE_COMPUTE_BIT)) {
-            group.transfer = (Schrodingnum){ i, TRUE };
+            group.transfer = (SchrodingNum){ i, TRUE };
         }
     }
     if (!group.transfer.exists)
@@ -174,8 +174,8 @@ BOOL VUTIL_AsyncCopyHostToBuffer(void* hostdata, size_t size, VkDeviceSize buffe
     return TRUE;
 }
 
-Schrodingnum VUTIL_FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties) {
-    Schrodingnum result = { 0 };
+SchrodingNum VUTIL_FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags properties) {
+    SchrodingNum result = { 0 };
     VkPhysicalDeviceMemoryProperties memProperties = { 0 };
     vkGetPhysicalDeviceMemoryProperties(RawRendererRef()->vulkan.core.general.gpu, &memProperties);
     for (uint32_t i = 0; i < memProperties.memoryTypeCount; i++) {
@@ -358,7 +358,7 @@ void VUTIL_CreateBuffer(
     VkMemoryAllocateInfo allocInfo = { 0 };
     allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocInfo.allocationSize = memRequirements.size;
-    Schrodingnum memoryType = VUTIL_FindMemoryType(memRequirements.memoryTypeBits, properties);
+    SchrodingNum memoryType = VUTIL_FindMemoryType(memRequirements.memoryTypeBits, properties);
     EZ_ASSERT(memoryType.exists, "Unable to find memory for vertex buffer");
     allocInfo.memoryTypeIndex = memoryType.value;
     result = vkAllocateMemory(RawRendererRef()->vulkan.core.general.interface, &allocInfo, NULL, &(buffer->memory));
@@ -406,7 +406,7 @@ void VUTIL_CreateImage(
     VkMemoryAllocateInfo allocInfo = { 0 };
     allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocInfo.allocationSize = memRequirements.size;
-    Schrodingnum memoryType = VUTIL_FindMemoryType(memRequirements.memoryTypeBits, properties);
+    SchrodingNum memoryType = VUTIL_FindMemoryType(memRequirements.memoryTypeBits, properties);
     EZ_ASSERT(memoryType.exists, "Unable to find valid memory type");
     allocInfo.memoryTypeIndex = memoryType.value;
     result = vkAllocateMemory(RawRendererRef()->vulkan.core.general.interface, &allocInfo, NULL, &(image->memory));
@@ -464,7 +464,7 @@ void VUTIL_CreateImage3D(
     VkMemoryAllocateInfo allocInfo = { 0 };
     allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocInfo.allocationSize = memRequirements.size;
-    Schrodingnum memoryType = VUTIL_FindMemoryType(memRequirements.memoryTypeBits, properties);
+    SchrodingNum memoryType = VUTIL_FindMemoryType(memRequirements.memoryTypeBits, properties);
     EZ_ASSERT(memoryType.exists, "Unable to find valid memory type");
     allocInfo.memoryTypeIndex = memoryType.value;
     result = vkAllocateMemory(RawRendererRef()->vulkan.core.general.interface, &allocInfo, NULL, &(image->memory));
@@ -522,7 +522,7 @@ void VUTIL_UploadImage3D(
     VkMemoryAllocateInfo allocInfo = { 0 };
     allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocInfo.allocationSize = memReqs.size;
-    Schrodingnum memType = VUTIL_FindMemoryType(
+    SchrodingNum memType = VUTIL_FindMemoryType(
         memReqs.memoryTypeBits,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     EZ_ASSERT(memType.exists, "Failed to find staging memory type");

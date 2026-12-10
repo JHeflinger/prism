@@ -198,7 +198,24 @@ typedef struct {
 typedef struct {
     uint32_t value;
     BOOL exists;
-} Schrodingnum;
+} SchrodingNum;
+
+typedef struct {
+	BOOL reference;
+	void* value;
+} SchrodingRef;
+
+typedef BOOL (*EvaluateSchrodingBool)(BOOL resolve);
+
+typedef union {
+    EvaluateSchrodingBool evaluator;
+    BOOL* raw;
+} SchrodingBoolValue;
+
+typedef struct {
+    BOOL evaluate;
+    SchrodingBoolValue value;
+} SchrodingBool;
 
 typedef struct {
 	RenderTexture2D target[CPUSWAP_LENGTH];
@@ -220,6 +237,9 @@ typedef struct {
     BOOL update_emissives;
     BOOL refresh_emissives;
     size_t update_bvh;
+    size_t bvh_fullcount;
+    size_t bvh_maxcount;
+    size_t bvh_groups;
 } ChangeSet;
 
 typedef struct {

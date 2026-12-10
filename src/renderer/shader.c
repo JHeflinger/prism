@@ -9,8 +9,11 @@ void RegisterShader(const char* name, const char* srcpath, const char* compiledp
         logerror("The shader \"%s\" has already been registered, unable to register again!", name);
         return;
     }
+    vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
     ARRLIST_VulkanShaderPtr_add(&(r->shaders.contents), GenerateShader(srcpath, compiledpath));
     HASHMAP_ShaderMap_set(&(r->shaders.mapping), name, r->shaders.contents.size - 1);
+    // TODO: destroy descriptors
+    // TODO: iinitialize descriptors
 }
 
 void RegisterNativeShader(const char* name) {

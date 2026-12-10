@@ -47,4 +47,6 @@ BOOL DeleteTriangle(TriangleID id);
 
 BOOL DeleteVertex(VertexID id);
 
+BOOL CheckAndResolveBVHUpdate(BOOL resolve);
+
 #endif

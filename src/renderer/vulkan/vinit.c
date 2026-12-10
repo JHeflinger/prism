@@ -8,6 +8,7 @@
 #include <util/logger.h>
 
 BOOL VINIT_Resources() {
+    // register resources
     RegisterUniformBuffer("UniformBufferObject", sizeof(UniformBufferObject));
     RegisterUniformBuffer("OverlayUniformBufferObject", sizeof(OverlayUniformBufferObject));
     RegisterUniformBuffer("GeometryUniformBufferObject", sizeof(GeometryUniformBufferObject));
@@ -48,6 +49,73 @@ BOOL VINIT_Resources() {
     RegisterSSBOs("RayGeneratorSSBOIn", RawRendererRef()->dimensions.x * RawRendererRef()->dimensions.y * sizeof(RayGenerator));
     RegisterReadSSBOs("OverlaySSBO", sizeof(OverlaySSBO));
     RegisterImageSampler3D("densityImage", 2, 2, 2);
+
+    // bind resources
+    #define BIND2ARR(name, cpuname, stride) FindAndBindUpdateSingleSSBO(name, \
+        (void*)(&(RawRendererRef()->geometry.cpuname.data)), \
+        (SchrodingBool){FALSE, (SchrodingBoolValue){.raw = &(RawRendererRef()->geometry.changes.update_##cpuname)}}, \
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.cpuname.size)}, \
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.cpuname.maxsize)}, \
+        sizeof(stride));
+    #define BINDRESIZE2ARR(name, cpuname, stride) FindAndBindResizeSingleSSBO(name, \
+        (SchrodingBool){FALSE, (SchrodingBoolValue){.raw = &(RawRendererRef()->geometry.changes.update_##cpuname)}}, \
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.cpuname.maxsize)}, \
+        sizeof(stride));
+    #define BINDBVHRESIZE(name, sizename, stride) FindAndBindResizeSingleSSBO(name, \
+        (SchrodingBool){TRUE, (SchrodingBoolValue){.evaluator = CheckAndResolveBVHUpdate }}, \
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.changes.bvh_##sizename)}, \
+        stride);
+    BIND2ARR("TransformsSSBOIn", meshes, MeshDescriptor);
+    BIND2ARR("NormalSSBOIn", normals, vec4);
+    BIND2ARR("UVSSBOIn", uvs, vec2);
+    BIND2ARR("MaterialSSBOIn", materials, SurfaceMaterial);
+    BIND2ARR("LightSSBOIn", lights, SceneLight);
+    BIND2ARR("SkinSSBOIn", skins, VertexSkin);
+    BIND2ARR("PoseSSBOIn", poses, mat4);
+    BIND2ARR("TriangleSSBOIn", triangles, Triangle);
+    BIND2ARR("VertexSSBOIn", vertices, vec4);
+    BIND2ARR("SplatSourceSSBOIn", splats, GaussianSplat);
+    BIND2ARR("EmissiveSSBOIn", emissives, TriangleID);
+    BINDRESIZE2ARR("TransformedVertexSSBOIn", vertices, vec4);
+    BINDRESIZE2ARR("TransformedNormalSSBOIn", normals, vec4);
+    BINDRESIZE2ARR("SplatSSBOIn", splats, GaussianSplat);
+    BINDBVHRESIZE("WorkGroupHistorySSBOIn", groups, 16 * sizeof(uint32_t));
+    BINDBVHRESIZE("WorkGroupOffsetSSBOIn", groups, 16 * sizeof(uint32_t));
+    BINDBVHRESIZE("MortonSSBOIn", maxcount, sizeof(uint32_t));
+    BINDBVHRESIZE("IndexSSBOIn", maxcount, sizeof(uint32_t));
+    BINDBVHRESIZE("MortonSwapSSBOIn", maxcount, sizeof(uint32_t));
+    BINDBVHRESIZE("IndexSwapSSBOIn", maxcount, sizeof(uint32_t));
+    BINDBVHRESIZE("BoundingBoxSSBOIn", maxcount, sizeof(AxisAlignedBoundingBox));
+    BINDBVHRESIZE("BVHNodeSSBOIn", fullcount, sizeof(BVHNode) * 2);
+    BINDBVHRESIZE("FlatBVHNodeSSBOIn", fullcount, sizeof(FlatBVHNode) * 2);
+    BINDBVHRESIZE("TriangleMeshSSBOIn", maxcount, sizeof(uint32_t));
+    FindAndBindUpdateSingleSSBO("EmissionAliasSSBOIn",
+        (void*)(&(RawRendererRef()->geometry.aliases.data)),
+        (SchrodingBool){FALSE, (SchrodingBoolValue){.raw = &(RawRendererRef()->geometry.changes.update_emissives)}},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.aliases.size)},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.aliases.maxsize)},
+        sizeof(EmissionAlias));
+    FindAndBindUpdateSingleSSBO("TextureSSBOIn",
+        (void*)(&(RawRendererRef()->geometry.textures.data)),
+        (SchrodingBool){TRUE, (SchrodingBoolValue){.evaluator = CheckAndResolveTextureUpdate }},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.textures.size)},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.textures.size)},
+        sizeof(uint32_t));
+    FindAndBindUpdateSingleSSBO("SubsurfaceSSBOIn",
+        (void*)(&(RawRendererRef()->geometry.gsss.data)),
+        (SchrodingBool){TRUE, (SchrodingBoolValue){.evaluator = CheckAndResolveSubsurfaceUpdate }},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.gsss.size)},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.gsss.size)},
+        sizeof(uint32_t));
+    FindAndBindWriteSampler3D("densityImage",
+        (void*)(&(RawRendererRef()->geometry.fluid.density)),
+        (SchrodingBool){FALSE, (SchrodingBoolValue){.raw = &(RawRendererRef()->geometry.changes.update_simulation)}},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.fluid.width)},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.fluid.length)},
+        (SchrodingRef){TRUE, &(RawRendererRef()->geometry.fluid.height)});
+    #undef BIND2ARR
+    #undef BINDRESIZE2ARR
+    #undef BINDBVHRESIZE
     return TRUE;
 }
 

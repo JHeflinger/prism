@@ -17,8 +17,26 @@ typedef struct {
     BOOL open;
     BOOL resizing;
     BOOL transferring;
+    size_t readslot;
     ARRLIST_VkBufferMemoryBarrier barriers;
 } ResourceSyncer;
+
+typedef enum {
+    UPDATE_BIND,
+    RESIZE_BIND,
+} ResourceBindType;
+
+typedef struct {
+    void** src;
+    SchrodingBool evaluator;
+    SchrodingRef size;
+    SchrodingRef w;
+    SchrodingRef l;
+    SchrodingRef h;
+    SchrodingRef maxsize;
+    size_t stride;
+    ResourceBindType type;
+} ResourceBinding;
 
 typedef struct {
     VulkanResourceType type;
@@ -36,6 +54,8 @@ typedef struct {
     BOOL readable;
     BOOL writeable;
     BOOL multiple;
+    BOOL bound;
+    ResourceBinding binding;
 } AbstractedResource;
 DECLARE_ARRLIST(AbstractedResource);
 IMPL_ARRLIST(AbstractedResource);
@@ -51,6 +71,7 @@ static HASHMAP_ResourceMap g_resource_mapping = { 0 };
 static ARRLIST_AbstractedResource g_resources = { 0 };
 static ResourceSyncer g_syncer = { 0 };
 static ARRLIST_VulkanResourceHandle g_readables = { 0 };
+static ARRLIST_VulkanResourceHandle g_bound = { 0 };
 
 static ResourceName MakeResourceName(const char* name) {
     ResourceName rn = { 0 };
@@ -67,6 +88,11 @@ static size_t BytesPerPixel(VulkanImageFormat format) {
         default: EZ_FATAL("No pixel size known for image format %d", (int)format);
     }
     return 0;
+}
+
+static BOOL BindingTriggered(ResourceBinding* binding) {
+    if (binding->evaluator.evaluate) return binding->evaluator.value.evaluator(FALSE);
+    return binding->evaluator.value.raw && *(binding->evaluator.value.raw);
 }
 
 VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size) {
@@ -579,6 +605,78 @@ void ResizeSSBOs(VulkanResourceHandle handle, size_t size) {
     }
 }
 
+BOOL FindAndBindUpdateSingleSSBO(const char* name, void** srcptr, SchrodingBool onupdate, SchrodingRef size, SchrodingRef maxsize, size_t stride) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find resource \"%s\" - are you sure it has been registered?", name);
+        return FALSE;
+    }
+    BindUpdateSingleSSBO(FindResource(name), srcptr, onupdate, size, maxsize, stride);
+    return TRUE;
+}
+
+void BindUpdateSingleSSBO(VulkanResourceHandle handle, void** srcptr, SchrodingBool onupdate, SchrodingRef size, SchrodingRef maxsize, size_t stride) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot bind update resource \"%u\", it is not a single SSBO", handle);
+    EZ_ASSERT(g_resources.data[handle].writeable, "Cannot bind update resource \"%u\", it is not writable!", handle);
+    EZ_ASSERT(!g_resources.data[handle].bound, "Cannot bind update resource \"%u\", it is already bound!", handle);
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    ar->bound = TRUE;
+    ar->binding.src = srcptr;
+    ar->binding.evaluator = onupdate;
+    ar->binding.size = size;
+    ar->binding.maxsize = maxsize;
+    ar->binding.stride = stride;
+    ar->binding.type = UPDATE_BIND;
+    ARRLIST_VulkanResourceHandle_add(&g_bound, handle);
+}
+
+BOOL FindAndBindResizeSingleSSBO(const char* name, SchrodingBool onupdate, SchrodingRef size, size_t stride) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find resource \"%s\" - are you sure it has been registered?", name);
+        return FALSE;
+    }
+    BindResizeSingleSSBO(FindResource(name), onupdate, size, stride);
+    return TRUE;
+}
+
+void BindResizeSingleSSBO(VulkanResourceHandle handle, SchrodingBool onupdate, SchrodingRef size, size_t stride) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == STORAGE_BUFFER && !g_resources.data[handle].multiple, "Cannot bind update resource \"%u\", it is not a single SSBO", handle);
+    EZ_ASSERT(!g_resources.data[handle].bound, "Cannot bind update resource \"%u\", it is already bound!", handle);
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    ar->bound = TRUE;
+    ar->binding.evaluator = onupdate;
+    ar->binding.size = size;
+    ar->binding.maxsize = size;
+    ar->binding.stride = stride;
+    ar->binding.type = RESIZE_BIND;
+    ARRLIST_VulkanResourceHandle_add(&g_bound, handle);
+}
+
+BOOL FindAndBindWriteSampler3D(const char* name, void** srcptr, SchrodingBool onupdate, SchrodingRef w, SchrodingRef l, SchrodingRef h) {
+    if (!ResourceExists(name)) {
+        logerror("Unable to find resource \"%s\" - are you sure it has been registered?", name);
+        return FALSE;
+    }
+    BindWriteSampler3D(FindResource(name), srcptr, onupdate, w, l, h);
+    return TRUE;
+}
+
+void BindWriteSampler3D(VulkanResourceHandle handle, void** srcptr, SchrodingBool onupdate, SchrodingRef w, SchrodingRef l, SchrodingRef h) {
+    EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
+    EZ_ASSERT(g_resources.data[handle].type == IMAGE_SAMPLER, "Cannot bind update resource \"%u\", it is not an image sampler", handle);
+    EZ_ASSERT(!g_resources.data[handle].bound, "Cannot bind update resource \"%u\", it is already bound!", handle);
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    ar->bound = TRUE;
+    ar->binding.src = srcptr;
+    ar->binding.evaluator = onupdate;
+    ar->binding.w = w;
+    ar->binding.l = l;
+    ar->binding.h = h;
+    ar->binding.type = UPDATE_BIND;
+    ARRLIST_VulkanResourceHandle_add(&g_bound, handle);
+}
+
 VulkanResourceMapping FindAndReadResource(const char* name) {
     if (!ResourceExists(name)) {
         logerror("Unable to find resource \"%s\" - are you sure it has been registered?", name);
@@ -591,7 +689,7 @@ VulkanResourceMapping ReadResource(VulkanResourceHandle handle) {
     EZ_ASSERT(handle < g_resources.size, "Invalid resource handle \"%u\" detected!", handle);
     EZ_ASSERT(g_resources.data[handle].readable, "Cannot read resource \"%u\", it is not readable!", handle);
     EZ_ASSERT(g_syncer.reading, "Cannot read resources outside of the reading window!");
-    return g_resources.data[handle].mapped[(RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH];
+    return g_resources.data[handle].mapped[g_syncer.readslot];
 }
 
 void OpenResourceUpdates() {
@@ -699,12 +797,13 @@ void StageReadableBarriers(VkCommandBuffer command) {
 
 void OpenReadableResources() {
     EZ_ASSERT(!g_syncer.reading, "Resource reading is already open!");
+    g_syncer.readslot = (RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH;
     VkMappedMemoryRange* invalidations = EZ_ALLOC(g_readables.size, sizeof(VkMappedMemoryRange));
     for (size_t i = 0; i < g_readables.size; i++) {
         AbstractedResource* ar = &(g_resources.data[g_readables.data[i]]);
         EZ_ASSERT(ar->readable, "Unable to stage resource \"%u\" because it is not readable", g_readables.data[i]);
         invalidations[i].sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-        invalidations[i].memory = ar->bridges[(RawRendererRef()->swapchain.index + 1) % CPUSWAP_LENGTH].memory;
+        invalidations[i].memory = ar->bridges[g_syncer.readslot].memory;
         invalidations[i].offset = 0;
         invalidations[i].size = VK_WHOLE_SIZE;
     }
@@ -715,6 +814,61 @@ void OpenReadableResources() {
 
 void CloseReadableResources() {
     g_syncer.reading = FALSE;
+}
+
+void SyncBoundResources() {
+    if (g_bound.size == 0) return;
+    BOOL* triggered = EZ_ALLOC(g_bound.size, sizeof(BOOL));
+    for (size_t i = 0; i < g_bound.size; i++) {
+        EZ_ASSERT(g_bound.data[i] < g_resources.size, "Resource \"%u\" out of bounds", g_bound.data[i]);
+        AbstractedResource* ar = &(g_resources.data[g_bound.data[i]]);
+        EZ_ASSERT(ar->bound, "Cannot sync resource \"%u\" because it is not explicitly bound!", g_bound.data[i]);
+        triggered[i] = BindingTriggered(&(ar->binding));
+    }
+    for (size_t i = 0; i < g_bound.size; i++) {
+        if (!triggered[i]) continue;
+        AbstractedResource* ar = &(g_resources.data[g_bound.data[i]]);
+        ResourceBinding* binding = &(ar->binding);
+        switch (binding->type) {
+            case UPDATE_BIND: {
+                if (ar->type == STORAGE_BUFFER && !ar->multiple) {
+                    UpdateSingleSSBO(
+                        g_bound.data[i],
+                        *(binding->src),
+                        binding->stride * (binding->size.reference ? *((size_t*)(binding->size.value)) : (size_t)(binding->size.value)),
+                        binding->stride * (binding->maxsize.reference ? *((size_t*)(binding->maxsize.value)) : (size_t)(binding->maxsize.value)));
+                } else if (ar->type == IMAGE_SAMPLER) {
+                    WriteImageSampler3D(
+                        g_bound.data[i],
+                        *(binding->src),
+                        binding->w.reference ? *((size_t*)(binding->w.value)) : (size_t)(binding->w.value),
+                        binding->l.reference ? *((size_t*)(binding->l.value)) : (size_t)(binding->l.value),
+                        binding->h.reference ? *((size_t*)(binding->h.value)) : (size_t)(binding->h.value));
+                } else {
+                    EZ_ASSERT(FALSE, "Unhandled resrouce type bound");
+                }
+            } break;
+            case RESIZE_BIND: {
+                if (ar->type == STORAGE_BUFFER && !ar->multiple) {
+                    ResizeSingleSSBO(
+                        g_bound.data[i],
+                        binding->stride * (binding->size.reference ? *((size_t*)(binding->size.value)) : (size_t)(binding->size.value)));
+                } else {
+                    EZ_ASSERT(FALSE, "Unhandled resrouce type bound");
+                }
+            } break;
+            default: EZ_ASSERT(FALSE, "Unhandled bind type detected");
+        }
+    }
+    for (size_t i = 0; i < g_bound.size; i++) {
+        ResourceBinding* binding = &(g_resources.data[g_bound.data[i]].binding);
+        if (triggered[i] && binding->evaluator.evaluate) binding->evaluator.value.evaluator(TRUE);
+    }
+    for (size_t i = 0; i < g_bound.size; i++) {
+        ResourceBinding* binding = &(g_resources.data[g_bound.data[i]].binding);
+        if (triggered[i] && !binding->evaluator.evaluate && binding->evaluator.value.raw) *(binding->evaluator.value.raw) = FALSE;
+    }
+    EZ_FREE(triggered);
 }
 
 void DestroyVulkanResources() {
@@ -745,6 +899,7 @@ void DestroyVulkanResources() {
     }
     ARRLIST_VkBufferMemoryBarrier_clear(&(g_syncer.barriers));
     ARRLIST_AbstractedResource_clear(&g_resources);
+    ARRLIST_VulkanResourceHandle_clear(&g_bound);
     ARRLIST_VulkanResourceHandle_clear(&g_readables);
     HASHMAP_ResourceMap_clear(&g_resource_mapping);
 }

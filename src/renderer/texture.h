@@ -105,6 +105,8 @@ void PackTextures();
 
 void ResolveTextureUpdate();
 
+BOOL CheckAndResolveTextureUpdate(BOOL resolve);
+
 char** MipFilterLabels();
 
 char** TextureWrapLabels();

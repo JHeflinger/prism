@@ -406,7 +406,7 @@ static const double SSS_TP_ALBEDOS[3] = { 0.5, 0.9, 0.99 };
 static Cloud* g_clouds = NULL;
 static size_t g_cloud_count = 0;
 static CloudTrainJob g_job = { 0 };
-static BOOL g_update_gsss = FALSE;
+static BOOL g_update_gsss = TRUE; // start dirty to upload blank header!
 static float* g_sort_keys = NULL; // centroid keys for the SelectNth
 
 static void SetStatus(SSSFitter* f, const char* fmt, ...) {
@@ -2514,6 +2514,12 @@ BOOL SubsurfaceNeedsUpdate() {
 
 void ResolveSubsurfaceUpdate() {
     g_update_gsss = FALSE;
+}
+
+BOOL CheckAndResolveSubsurfaceUpdate(BOOL resolve) {
+    if (resolve) ResolveSubsurfaceUpdate();
+    else if (g_update_gsss && RendererGeometry()->gsss.size == 0) RebuildBuffer();
+    return SubsurfaceNeedsUpdate();
 }
 
 // ---- packed cloud format (uint32 words, floats stored as raw bits) ----------------------------------------------------

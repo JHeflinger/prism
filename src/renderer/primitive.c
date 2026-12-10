@@ -253,3 +253,23 @@ BOOL DeleteVertex(VertexID id) {
     if (tremoved > 0) UpdateEmissives();
     return TRUE;
 }
+
+BOOL CheckAndResolveBVHUpdate(BOOL resolve) {
+    BOOL needsupdate =
+        RawRendererRef()->geometry.changes.update_vertices ||
+        RawRendererRef()->geometry.changes.update_triangles ||
+        RawRendererRef()->geometry.changes.update_meshes ||
+        RawRendererRef()->geometry.changes.update_poses ||
+        RawRendererRef()->geometry.changes.update_splats;
+    RawRendererRef()->geometry.changes.bvh_fullcount = RawRendererRef()->geometry.triangles.maxsize + RawRendererRef()->geometry.splats.maxsize;
+    RawRendererRef()->geometry.changes.bvh_maxcount = RawRendererRef()->geometry.triangles.maxsize > RawRendererRef()->geometry.splats.maxsize ? RawRendererRef()->geometry.triangles.maxsize : RawRendererRef()->geometry.splats.maxsize;
+    RawRendererRef()->geometry.changes.bvh_groups = (size_t)ceil(RawRendererRef()->geometry.changes.bvh_maxcount / (float)INVOCATION_GROUP_SIZE);
+    if (resolve) {
+        if (RendererCamera()->config.screenspace) {
+            RawRendererRef()->geometry.changes.update_bvh = CPUSWAP_LENGTH * 2;
+        } else if (needsupdate) {
+            RawRendererRef()->geometry.changes.update_bvh = CPUSWAP_LENGTH;
+        }
+    }
+    return needsupdate;
+}

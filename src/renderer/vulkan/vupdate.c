@@ -13,20 +13,6 @@
 #include "renderer/rmath.h"
 #include "renderer/rig.h"
 
-#define TRANSFER_ACQUIRE_VERTICES   (1 << 0)
-#define TRANSFER_ACQUIRE_NORMALS    (1 << 1)
-#define TRANSFER_ACQUIRE_TRIANGLES  (1 << 2)
-#define TRANSFER_ACQUIRE_SPLATS     (1 << 3)
-#define TRANSFER_ACQUIRE_EMISSIVES  (1 << 4)
-#define TRANSFER_ACQUIRE_ALIASES    (1 << 5)
-#define TRANSFER_ACQUIRE_MATERIALS  (1 << 6)
-#define TRANSFER_ACQUIRE_LIGHTS     (1 << 7)
-#define TRANSFER_ACQUIRE_TRANSFORMS (1 << 8)
-#define TRANSFER_ACQUIRE_POSES      (1 << 9)
-#define TRANSFER_ACQUIRE_SKINS      (1 << 10)
-#define TRANSFER_ACQUIRE_UVS        (1 << 11)
-#define PENDING(x) RawRendererRef()->vulkan.core.transfer.pending |= x
-
 // TODO:we should be able to delete these 3 functions later after rendergraph is done!!
 static BOOL DenoiseActive() {
     RendererConfig* cfg = &(RendererCamera()->config);
