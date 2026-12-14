@@ -36,6 +36,20 @@ size_t ShaderHandle(const char* name) {
     return HASHMAP_ShaderMap_get(&(RawRendererRef()->shaders.mapping), name);
 }
 
+VulkanShader* ShaderRef(size_t handle) {
+    Renderer* r = RawRendererRef();
+    EZ_ASSERT(handle < r->shaders.contents.size, "Invalid shader handle detected: \"%lu\"", handle);
+    return r->shaders.contents.data[handle];
+}
+
+VulkanShader* FindShaderRef(const char* name) {
+    if (!IsShaderRegistered(name)) {
+        logerror("Unable to find shader \"%s\"", name);
+        return NULL;
+    }
+    return ShaderRef(ShaderHandle(name));
+}
+
 void UnregisterShaders() {
     Renderer* r = RawRendererRef();
     HASHMAP_ShaderMap_clear(&(r->shaders.mapping));
