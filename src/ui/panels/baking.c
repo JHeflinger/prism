@@ -118,6 +118,7 @@ static void DrawCloudTrainingSection(float width) {
     static size_t s_internal = 0;
     static size_t s_walks = 0;
     static size_t s_lobes = 0;
+    static BOOL s_skinned = FALSE;
     if (!s_init) {
         GSSSConfig d = SubsurfaceDefaultConfig();
         s_surface = d.surface_gaussians;
@@ -144,6 +145,18 @@ static void DrawCloudTrainingSection(float width) {
     UIDragSize(&s_internal, 16, 262144, 16, rcolw);
     UIColumnHeader("Reference Walks", LEFT_COLUMN_WIDTH);
     UIDragSize(&s_walks, 10000, 20000000, 10000, rcolw);
+    // skinned gaussians need a rig with weights on every vertex; otherwise the rest pose mapping is all there is
+    char skinwhy[128] = { 0 };
+    BOOL skinnable = selected && etype == EDIT_MESH && SubsurfaceMeshSkinnable(mesh, skinwhy, sizeof(skinwhy));
+    BOOL skinned = s_skinned && skinnable;
+    if (!skinnable) DisableUI();
+    UIColumnHeader("Skinned Gaussians", LEFT_COLUMN_WIDTH);
+    UICheckbox(skinnable ? &s_skinned : &skinned);
+    if (!skinnable && !training) EnableUI();
+    if (selected && !skinnable && etype == EDIT_MESH) {
+        UIColumnHeader("", LEFT_COLUMN_WIDTH);
+        UIDrawText("unavailable: %s", skinwhy);
+    }
     UIMoveCursor(0, 30);
     UIDividerLabeled(width, "Status");
     EnableUI();
@@ -200,6 +213,7 @@ static void DrawCloudTrainingSection(float width) {
         cfg.lobes = (uint32_t)s_lobes;
         cfg.internal_gaussians = (uint32_t)s_internal;
         cfg.walks = (uint32_t)s_walks;
+        cfg.skinned = skinned;
         SubsurfaceTrainStart(mesh, &cfg);
     }
     if (linked) {
@@ -226,6 +240,10 @@ static void DrawCloudTrainingSection(float width) {
         UIColumnHeader("Memory", LEFT_COLUMN_WIDTH);
         DrawRectangle(UIGetCursor().x, UIGetCursor().y, rcolw, 20, (Color){ 0, 0, 0, 245 });
         UIDrawText("%.0f KB", info.bytes / 1024.0f);
+        UIColumnHeader("Deformation", LEFT_COLUMN_WIDTH);
+        DrawRectangle(UIGetCursor().x, UIGetCursor().y, rcolw, 20, (Color){ 0, 0, 0, 245 });
+        if (!info.deforming) UIDrawText("%s", info.skinned ? "skinned gaussians (object not rigged now)" : "none (static object)");
+        else UIDrawText("%s", info.skinned ? "skinned gaussians" : "rest pose mapping");
     }
 }
 

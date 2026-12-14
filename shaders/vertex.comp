@@ -17,6 +17,8 @@ layout(binding = 7) readonly #import NormalSSBODef;
 layout(binding = 8) #import TransformedNormalSSBODef;
 layout(binding = 9) readonly #import TriangleSSBODef;
 layout(binding = 10) writeonly #import TriangleMeshSSBODef;
+layout(binding = 11) coherent #import SubsurfaceSSBODef; // written only by the refit's arrival counters
+layout(binding = 12) coherent #import SubsurfacePosedSSBODef;
 
 layout(push_constant) uniform VertexPushConstants {
     uint meshes;
@@ -26,6 +28,7 @@ layout(push_constant) uniform VertexPushConstants {
 } pc;
 
 #import QuatToMat
+#import SubsurfaceLayout
 
 uint find_transform(uint id) {
     uint lo = 0;
@@ -239,9 +242,112 @@ void transform_splat(uint id) {
     splatIn[id] = splat;
 }
 
+float sss_word_f(uint i) { return uintBitsToFloat(sssIn[i]); }
+vec3 sss_word_v3(uint i) { return vec3(sss_word_f(i), sss_word_f(i + 1u), sss_word_f(i + 2u)); }
+mat3 sss_word_m3(uint i) { return mat3(sss_word_v3(i), sss_word_v3(i + 3u), sss_word_v3(i + 6u)); }
+vec3 sss_posed_v3(uint i) { return vec3(uintBitsToFloat(sssPosedIn[i]), uintBitsToFloat(sssPosedIn[i + 1u]), uintBitsToFloat(sssPosedIn[i + 2u])); }
+
+void sss_pose_gaussian(uint base, uint pose, uint i, out vec3 lo, out vec3 hi) {
+    uint g = base + sssIn[base + SSSG_H_GAUSS] + i * SSSG_GAUSS_STRIDE;
+    uint rec = base + sssIn[base + SSSG_H_SKIN] + i * SSSG_SKIN_STRIDE;
+    mat4 A = mat4(0.0);
+    for (uint k = 0u; k < 4u; k++) {
+        float w = sss_word_f(rec + 4u + k);
+        uint bone = sssIn[rec + k];
+        if (w > 0.0 && bone < MAX_BONES) A += w * poseIn[pose + bone];
+    }
+    mat3 A3 = mat3(A);
+    float stretch = pow(abs(determinant(A3)), 1.0 / 3.0);
+    if (!(stretch > 1e-4) || isinf(stretch)) { // degenerate blend: keep the rest gaussian
+        A = mat4(1.0);
+        A3 = mat3(1.0);
+        stretch = 1.0;
+    }
+    mat3 Wr = sss_word_m3(g + 4u);
+    vec3 mu = (A * vec4(sss_word_v3(g), 1.0)).xyz;
+    mat3 W = Wr * inverse(A3);
+    mat3 M = A3 * inverse(Wr); // posed covariance = M M^T
+    vec3 ext = 3.0 * sqrt(vec3(
+        dot(vec3(M[0].x, M[1].x, M[2].x), vec3(M[0].x, M[1].x, M[2].x)),
+        dot(vec3(M[0].y, M[1].y, M[2].y), vec3(M[0].y, M[1].y, M[2].y)),
+        dot(vec3(M[0].z, M[1].z, M[2].z), vec3(M[0].z, M[1].z, M[2].z))));
+    lo = mu - ext;
+    hi = mu + ext;
+    uint o = sssIn[base + SSSG_H_PGAUSS] + i * SSSG_POSED_STRIDE;
+    sssPosedIn[o] = floatBitsToUint(mu.x);
+    sssPosedIn[o + 1u] = floatBitsToUint(mu.y);
+    sssPosedIn[o + 2u] = floatBitsToUint(mu.z);
+    sssPosedIn[o + 3u] = floatBitsToUint(stretch);
+    for (uint c = 0u; c < 3u; c++)
+        for (uint r = 0u; r < 3u; r++) sssPosedIn[o + 4u + c * 3u + r] = floatBitsToUint(W[c][r]);
+}
+
+void sss_write_node(uint base, uint n, vec3 lo, vec3 hi) {
+    uint rn = base + sssIn[base + SSSG_H_NODE] + n * SSSG_NODE_STRIDE;
+    uint o = sssIn[base + SSSG_H_PNODE] + n * SSSG_NODE_STRIDE;
+    sssPosedIn[o] = floatBitsToUint(lo.x);
+    sssPosedIn[o + 1u] = floatBitsToUint(lo.y);
+    sssPosedIn[o + 2u] = floatBitsToUint(lo.z);
+    sssPosedIn[o + 3u] = sssIn[rn + 3u];
+    sssPosedIn[o + 4u] = floatBitsToUint(hi.x);
+    sssPosedIn[o + 5u] = floatBitsToUint(hi.y);
+    sssPosedIn[o + 6u] = floatBitsToUint(hi.z);
+    sssPosedIn[o + 7u] = sssIn[rn + 7u];
+}
+
+void pose_subsurface(uint id) {
+    uint table = sssIn[SSS_BUFFER_POSE_TABLE];
+    uint jobs = sssIn[SSS_BUFFER_POSE_JOBS];
+    // jobs are stored in order of their first item: take the last one starting at or before id
+    uint j = 0u;
+    for (uint k = 1u; k < jobs; k++) if (sssIn[table + k * SSS_POSE_JOB_STRIDE + 3u] <= id) j = k;
+    uint e = table + j * SSS_POSE_JOB_STRIDE;
+    uint base = sssIn[e];
+    uint mesh = sssIn[e + 1u];
+    uint n = id - sssIn[e + 3u];
+    if (mesh >= pc.meshes) return;
+    uint pose = transformsIn[mesh].pose;
+    if (pose == uint(-1)) return; // not rigged right now: the path tracer uses the rest pose mapping instead
+    uint ng = sssIn[base + SSSG_H_NGAUSS];
+    uint nn = sssIn[base + SSSG_H_NNODE];
+    if (n >= nn) return;
+    uint nodes = base + sssIn[base + SSSG_H_NODE];
+    uint w7 = sssIn[nodes + n * SSSG_NODE_STRIDE + 7u];
+    if ((w7 & SSSG_LEAF) == 0u) return; // inner nodes are finished by their children's threads
+    // leaf: pose its gaussians
+    uint first = sssIn[nodes + n * SSSG_NODE_STRIDE + 3u];
+    uint last = min(first + (w7 & ~SSSG_LEAF), ng);
+    vec3 lo = vec3(FLTMAX), hi = vec3(-FLTMAX);
+    for (uint k = first; k < last; k++) {
+        vec3 glo, ghi;
+        sss_pose_gaussian(base, pose, k, glo, ghi);
+        lo = min(lo, glo);
+        hi = max(hi, ghi);
+    }
+    sss_write_node(base, n, lo, hi);
+    // climb: the second child to reach a parent finishes it
+    uint links = base + sssIn[base + SSSG_H_SKIN] + ng * SSSG_SKIN_STRIDE;
+    uint posednodes = sssIn[base + SSSG_H_PNODE];
+    uint node = n;
+    for (uint depth = 0u; depth < 64u; depth++) {
+        uint parent = sssIn[links + node * SSSG_LINK_STRIDE];
+        if (parent >= nn) break; // the root (SSSG_NONE)
+        memoryBarrierBuffer(); // this child's box before the counter
+        if (atomicAdd(sssIn[links + parent * SSSG_LINK_STRIDE + 1u], 1u) == 0u) break; // sibling still working
+        memoryBarrierBuffer(); // the sibling's box after the counter
+        sssIn[links + parent * SSSG_LINK_STRIDE + 1u] = 0u; // both children are in: ready for the next pose
+        uint l = sssIn[nodes + parent * SSSG_NODE_STRIDE + 3u];
+        uint r = sssIn[nodes + parent * SSSG_NODE_STRIDE + 7u];
+        uint ol = posednodes + l * SSSG_NODE_STRIDE, or = posednodes + r * SSSG_NODE_STRIDE;
+        sss_write_node(base, parent, min(sss_posed_v3(ol), sss_posed_v3(or)), max(sss_posed_v3(ol + 4u), sss_posed_v3(or + 4u)));
+        node = parent;
+    }
+}
+
 void main() {
     uint id = gl_GlobalInvocationID.x;
     if (id < pc.vertices) transform_vertex(id);
     if (id < pc.triangles) transform_triangle(id);
     if (id < pc.splats) transform_splat(id);
+    if (id < sssIn[SSS_BUFFER_POSE_ITEMS]) pose_subsurface(id);
 }

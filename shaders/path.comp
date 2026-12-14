@@ -35,6 +35,8 @@ layout(binding = 16) readonly #import TextureSSBODef;
 layout(binding = 17) readonly #import UVSSBODef;
 layout(binding = 18) readonly #import TriangleMeshSSBODef;
 layout(binding = 19) readonly #import FlatBVHNodeSSBODef;
+layout(binding = 20) readonly #import VertexSSBODef;
+layout(binding = 21) readonly #import SubsurfacePosedSSBODef;
 
 #import CutViewport
 #import GBufferSuite
@@ -43,6 +45,9 @@ layout(binding = 19) readonly #import FlatBVHNodeSSBODef;
 #import QuatToMat
 #import RandomSuite
 #import SamplingSuite
+#import SubsurfaceLayout
+#define SSS_REST_VERTEX(i) originalVertexIn[i].xyz
+#define SSS_POSED_BUFFER
 #import SubsurfaceSuite
 #import TextureSuite
 #import RayDifferentialSuite
@@ -676,6 +681,8 @@ bool sss_find_object(uint tid, out SSSObject o) {
         float det = determinant(o.M3);
         o.scale = max(pow(abs(det), 1.0 / 3.0), 1e-8);
         o.handed = det < 0.0 ? -1.0 : 1.0;
+        o.deforming = md.pose != uint(-1);
+        o.posed = o.deforming && (sssIn[base + SSSG_H_FLAGS] & SSSG_FLAG_SKINNED) != 0u;
         return true;
     }
     return false;
@@ -692,7 +699,7 @@ bool sss_splat_scatter(inout Hit h, uint tid, Material material, out vec3 throug
         o.base = o.bases[channel];
     }
     SSSCloudSample s = sss_cloud_sample(o, o.base, h.position, tid);
-    float Lw = s.path_length * o.scale;
+    float Lw = s.path_length * s.length_scale;
     vec3 sigma_a = material.absorbtion * material.scale;
     if (channel >= 0) {
         throughput = vec3(0.0);

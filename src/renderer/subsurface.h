@@ -9,11 +9,12 @@ typedef struct {
     uint32_t internal_gaussians;
     uint32_t walks;
     uint32_t lobes;
-    uint32_t max_steps; // free flights before a reference walk is abandoned
+    uint32_t max_steps;
     uint32_t epochs;
     uint32_t validation;
     uint32_t seed;
     int gpu_index;
+    BOOL skinned;
 } GSSSConfig;
 
 typedef enum {
@@ -50,6 +51,8 @@ typedef struct {
     float anisotropy;
     float scale; // object scale it was trained at
     MaterialID material;
+    BOOL skinned;
+    BOOL deforming;
     BOOL stale;
     char reason[128];
 } SubsurfaceCloudInfo;
@@ -57,6 +60,14 @@ typedef struct {
 GSSSConfig SubsurfaceDefaultConfig();
 
 BOOL SubsurfaceTrainStart(size_t mesh, const GSSSConfig* config);
+
+BOOL SubsurfaceMeshSkinnable(size_t mesh, char* why, size_t whysize);
+
+uint32_t SubsurfacePoseItems();
+
+size_t* SubsurfacePosedWords();
+
+BOOL* SubsurfacePosedResize();
 
 BOOL SubsurfaceTrainTick(double seconds);
 

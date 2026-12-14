@@ -107,6 +107,8 @@ void VUPDT_RecordCommand(VkCommandBuffer command) {
             uint32_t ntris = triangle_pass ? (uint32_t)RawRendererRef()->geometry.triangles.size : 0;
             uint32_t nsplats = queue_update_splats_bvh ? (uint32_t)RawRendererRef()->geometry.splats.size : 0;
             invocations = ntris > nverts ? (ntris > nsplats ? ntris : nsplats) : (nverts > nsplats ? nverts : nsplats);
+            uint32_t nsss = SubsurfacePoseItems(); // posing skinned subsurface clouds rides along in the same pass
+            if (nsss > invocations) invocations = nsss;
             VulkanPushConstants pc = { (uint32_t)RawRendererRef()->geometry.meshes.size, nverts, nsplats, ntris };
             vkCmdPushConstants(
                 command,

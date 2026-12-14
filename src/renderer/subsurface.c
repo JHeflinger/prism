@@ -1,6 +1,8 @@
 #include "subsurface.h"
 #include "renderer/renderer.h"
 #include "renderer/rmath.h"
+#include "renderer/animation.h"
+#include "renderer/rig.h"
 #include <util/logger.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -11,7 +13,7 @@
 #include <tgpu.h>
 
 #define SSS_RECORD_WORDS 8u
-#define SSS_BUFFER_HEADER 4u // words: object count, 3 reserved
+#define SSS_BUFFER_HEADER 4u // words: object count, posing job table, job count, posing threads
 #define SSS_ENTRY_WORDS 8u // per object: blob base per channel (3), mesh index, flags, triangle start, channels, 0
 #define SSS_SPECTRAL_SPREAD 0.05f // relative spread of sigma_t across rgb above which one cloud per channel is trained
 #define SSS_KERNEL_PATH "shaders/gsss.comp.spv"
@@ -29,6 +31,14 @@
 #define SSSG_LOBE_STRIDE 16u
 #define SSSG_GAUSS_STRIDE 20u
 #define SSSG_NODE_STRIDE 8u
+#define SSSG_SKIN_STRIDE 8u // per internal gaussian: 4 bone indices, 4 weights
+#define SSSG_LINK_STRIDE 2u // per node, after the skins: parent node (SSSG_NONE at the root), arrival counter
+#define SSSG_POSED_STRIDE 16u // posed internal gaussian in the posed buffer: mean, stretch, whitening, 3 unused
+#define SSSG_FLAG_SKINNED 4u // header flag: skin records and node links follow (bits 0-1 marked earlier layouts)
+#define SSS_BUFFER_POSE_TABLE 1u // buffer header words: posing job table offset, job count, posing threads
+#define SSS_BUFFER_POSE_JOBS 2u
+#define SSS_BUFFER_POSE_ITEMS 3u
+#define SSS_POSE_JOB_STRIDE 4u // blob base, mesh, 0, first thread
 #define SSSG_TRI_FLIP 1u // table flag: the outward normal is -cross(b - a, c - a)
 #define SSSG_LEAF 0x80000000u // node word 7: leaf flag | gaussian count, word 3 = first gaussian
 #define SSSG_NONE 0xFFFFFFFFu
@@ -41,6 +51,7 @@
 #define SSS_EPS_FRACTION 0.1f // excess length floor, in mean free paths
 #define SSS_DMIN_FRACTION 0.01f // chords shorter than this (in mean free paths) are evaluated as a point
 #define SSS_Q 7
+#define SSS_SKIN_NEIGHBOURS 8u // rest pose vertices whose skin weights are blended into an internal gaussian's
 
 typedef enum {
     SSS_MODE_ORIENT = 0,
@@ -88,8 +99,15 @@ typedef enum {
     SSSG_H_TSTART,
     SSSG_H_MATERIAL,
     SSSG_H_SCALE,
-    SSSG_H_WORDS // 28, must stay <= SSSG_HEADER_WORDS (28..31 are zero / unused)
+    SSSG_H_SKIN, // 28: skin records, one per internal gaussian, then node links (0 when the cloud is not skinned)
+    SSSG_H_PGAUSS, // uploaded copy only: where vertex.comp writes the posed internal gaussians in the posed buffer
+    SSSG_H_PNODE, // uploaded copy only: likewise for the posed nodes
+    SSSG_H_FLAGS,
+    SSSG_H_WORDS // 32, must stay <= SSSG_HEADER_WORDS
 } CloudHeaderMark;
+
+_Static_assert(SSSG_H_SKIN == 28 && SSSG_H_FLAGS == 31, "header words must match SubsurfaceSuite in shared.import");
+_Static_assert(SSSG_H_WORDS <= SSSG_HEADER_WORDS, "cloud header overflow");
 
 typedef struct {
     const vec3* positions; // per vertex, object space
@@ -389,6 +407,8 @@ typedef struct {
     float sigma[3];
     GSSSConfig config;
     vec3* positions; // object space mesh, kept for the per channel fits (the fitter borrows it)
+    VertexSkin* skins; // per vertex of positions, when training skinned gaussians
+    BOOL skinned;
     uint32_t* indices;
     uint32_t vertex_count;
     TGPU gpu; // compute context shared by the per channel fits (the fitter borrows it)
@@ -407,6 +427,9 @@ static Cloud* g_clouds = NULL;
 static size_t g_cloud_count = 0;
 static CloudTrainJob g_job = { 0 };
 static BOOL g_update_gsss = TRUE; // start dirty to upload blank header!
+static size_t g_posed_words = 4; // size of the GPU only posed cloud buffer (skinned clouds)
+static BOOL g_resize_posed = TRUE; // start dirty so the posed buffer exists
+static uint32_t g_pose_items = 0; // vertex.comp threads needed to pose the skinned clouds
 static float* g_sort_keys = NULL; // centroid keys for the SelectNth
 
 static void SetStatus(SSSFitter* f, const char* fmt, ...) {
@@ -1744,6 +1767,11 @@ static uint32_t SSSBlobWords(const uint32_t* b, uint32_t available) {
     };
     uint64_t total = SSSG_HEADER_WORDS;
     for (int i = 0; i < 5; i++) if (ends[i] > total) total = ends[i];
+    if (b[SSSG_H_FLAGS] & SSSG_FLAG_SKINNED) {
+        uint64_t skinned = (uint64_t)b[SSSG_H_SKIN] + (uint64_t)b[SSSG_H_NGAUSS] * SSSG_SKIN_STRIDE + (uint64_t)b[SSSG_H_NNODE] * SSSG_LINK_STRIDE;
+        if (!b[SSSG_H_SKIN]) return 0;
+        if (skinned > total) total = skinned;
+    }
     if (total > available) return 0;
     if (b[SSSG_H_NSURF] == 0 || b[SSSG_H_TCOUNT] == 0) return 0;
     return (uint32_t)total;
@@ -1910,9 +1938,14 @@ static void RebuildBuffer() {
         }
     }
     size_t words = SSS_BUFFER_HEADER + SSS_ENTRY_WORDS * g_cloud_count;
-    for (size_t i = 0; i < g_cloud_count; i++)
-        for (uint32_t k = 0; k < g_clouds[i].channels; k++)
+    size_t jobs = 0;
+    for (size_t i = 0; i < g_cloud_count; i++) {
+        for (uint32_t k = 0; k < g_clouds[i].channels; k++) {
             words += g_clouds[i].words[k];
+            if (g_clouds[i].blob[k][SSSG_H_FLAGS] & SSSG_FLAG_SKINNED) jobs++;
+        }
+    }
+    words += jobs * SSS_POSE_JOB_STRIDE;
     ARRLIST_uint32_t_zero(&(geo->gsss), words);
     uint32_t* w = (uint32_t*)geo->gsss.data;
     w[0] = (uint32_t)g_cloud_count;
@@ -1935,6 +1968,43 @@ static void RebuildBuffer() {
         e[5] = c->tstart;
         e[6] = c->channels;
     }
+    // skinned blobs get a posing job: vertex.comp runs one thread per internal gaussian and per node, writing into the
+    // posed buffer at the offsets patched into the uploaded headers here (the posed buffer never leaves the GPU)
+    uint32_t table = base;
+    uint32_t nj = 0;
+    uint32_t items = 0;
+    size_t posed = 0;
+    for (size_t i = 0; i < g_cloud_count; i++) {
+        Cloud* c = &g_clouds[i];
+        const uint32_t* e = w + SSS_BUFFER_HEADER + SSS_ENTRY_WORDS * i;
+        for (uint32_t k = 0; k < c->channels; k++) {
+            uint32_t b = e[k];
+            if (!(w[b + SSSG_H_FLAGS] & SSSG_FLAG_SKINNED)) continue;
+            uint32_t ng = w[b + SSSG_H_NGAUSS];
+            uint32_t nn = w[b + SSSG_H_NNODE];
+            w[b + SSSG_H_PGAUSS] = (uint32_t)posed;
+            w[b + SSSG_H_PNODE] = (uint32_t)(posed + (size_t)ng * SSSG_POSED_STRIDE);
+            posed += (size_t)ng * SSSG_POSED_STRIDE + (size_t)nn * SSSG_NODE_STRIDE;
+            uint32_t* link = w + b + w[b + SSSG_H_SKIN] + ng * SSSG_SKIN_STRIDE;
+            for (uint32_t n = 0; n < nn; n++) link[n * SSSG_LINK_STRIDE + 1] = 0; // arrival counters
+            uint32_t* job = w + table + nj * SSS_POSE_JOB_STRIDE;
+            job[0] = b;
+            job[1] = c->mesh;
+            job[3] = items;
+            items += nn; // one thread per node; only the leaves do work, the rest return at once
+            nj++;
+        }
+    }
+    w[SSS_BUFFER_POSE_TABLE] = table;
+    w[SSS_BUFFER_POSE_JOBS] = nj;
+    w[SSS_BUFFER_POSE_ITEMS] = items;
+    g_pose_items = items;
+    size_t posed_words = posed > 4 ? posed : 4; // never an empty buffer
+    if (posed_words != g_posed_words) {
+        g_posed_words = posed_words;
+        g_resize_posed = TRUE;
+    }
+    if (items > 0) UpdatePoses(); // reruns the vertex pass, which poses the clouds
     g_update_gsss = TRUE;
     if (NumCameras() > 0) RendererCamera()->config.reset = TRUE;
 }
@@ -1949,6 +2019,113 @@ static void StoreCloud(Cloud c) {
         g_clouds[g_cloud_count++] = c;
     }
     RebuildBuffer();
+}
+
+static uint32_t* AttachSkinSections(uint32_t* blob, uint32_t* words, const vec3* positions, const VertexSkin* skins, uint32_t nv) {
+    uint32_t ng = blob[SSSG_H_NGAUSS];
+    uint32_t nn = blob[SSSG_H_NNODE];
+    if (ng == 0 || nv == 0) return blob;
+    uint32_t skin = *words;
+    uint32_t links = skin + ng * SSSG_SKIN_STRIDE;
+    uint32_t total = links + nn * SSSG_LINK_STRIDE;
+    uint32_t* out = EZ_ALLOC(total, sizeof(uint32_t));
+    memcpy(out, blob, (size_t)*words * sizeof(uint32_t));
+    EZ_FREE(blob);
+    vec3 bmin = { FLT_MAX, FLT_MAX, FLT_MAX }, bmax = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+    for (uint32_t i = 0; i < nv; i++) {
+        glm_vec3_minv(bmin, (float*)positions[i], bmin);
+        glm_vec3_maxv(bmax, (float*)positions[i], bmax);
+    }
+    float diagonal = glm_vec3_distance(bmin, bmax);
+    float eps2 = 1e-8f * diagonal * diagonal + 1e-30f;
+    Grid grid;
+    BuildGrid(&grid, positions, nv, 1.5f * diagonal / cbrtf((float)nv));
+    const uint32_t* gs = out + out[SSSG_H_GAUSS];
+    for (uint32_t g = 0; g < ng; g++) {
+        vec3 mu;
+        for (int k = 0; k < 3; k++) mu[k] = U2F(gs[g * SSSG_GAUSS_STRIDE + k]);
+        uint32_t ids[SSS_SKIN_NEIGHBOURS];
+        float d2[SSS_SKIN_NEIGHBOURS];
+        uint32_t found = GridLocale(&grid, mu, SSS_SKIN_NEIGHBOURS, ids, d2);
+        // inverse squared distance blend of the neighbours' weights, per bone
+        uint32_t bones[SSS_SKIN_NEIGHBOURS * MAX_BONE_INFLUENCES];
+        float weights[SSS_SKIN_NEIGHBOURS * MAX_BONE_INFLUENCES];
+        uint32_t nb = 0;
+        for (uint32_t i = 0; i < found; i++) {
+            const VertexSkin* vs = &skins[ids[i]];
+            float wv = 1.0f / (d2[i] + eps2);
+            for (int k = 0; k < MAX_BONE_INFLUENCES; k++) {
+                if (!(vs->weights[k] > 0.0f) || vs->indices[k] >= MAX_BONES) continue;
+                uint32_t j = 0;
+                while (j < nb && bones[j] != vs->indices[k]) j++;
+                if (j == nb) { bones[nb] = vs->indices[k]; weights[nb] = 0.0f; nb++; }
+                weights[j] += wv * vs->weights[k];
+            }
+        }
+        // keep the 4 strongest bones, renormalised
+        uint32_t* rec = out + skin + g * SSSG_SKIN_STRIDE;
+        float kept[MAX_BONE_INFLUENCES] = { 0 };
+        uint32_t keptb[MAX_BONE_INFLUENCES] = { 0 };
+        float sum = 0.0f;
+        for (int k = 0; k < MAX_BONE_INFLUENCES; k++) {
+            uint32_t best = nb;
+            for (uint32_t j = 0; j < nb; j++) if (weights[j] > 0.0f && (best == nb || weights[j] > weights[best])) best = j;
+            if (best == nb) break;
+            keptb[k] = bones[best];
+            kept[k] = weights[best];
+            sum += kept[k];
+            weights[best] = 0.0f;
+        }
+        if (!(sum > 0.0f)) { kept[0] = 1.0f; sum = 1.0f; } // no weighted neighbours: stays with bone 0
+        for (int k = 0; k < MAX_BONE_INFLUENCES; k++) {
+            rec[k] = keptb[k];
+            rec[4 + k] = F2U(kept[k] / sum);
+        }
+    }
+    FreeGrid(&grid);
+    // parents for the bottom up refit (counters start at zero, the GPU leaves them at zero after every refit)
+    const uint32_t* nodes = out + out[SSSG_H_NODE];
+    uint32_t* link = out + links;
+    for (uint32_t n = 0; n < nn; n++) link[n * SSSG_LINK_STRIDE] = SSSG_NONE;
+    for (uint32_t n = 0; n < nn; n++) {
+        const uint32_t* nd = nodes + n * SSSG_NODE_STRIDE;
+        if (nd[7] & SSSG_LEAF) continue;
+        if (nd[3] < nn) link[nd[3] * SSSG_LINK_STRIDE] = n;
+        if (nd[7] < nn) link[nd[7] * SSSG_LINK_STRIDE] = n;
+    }
+    out[SSSG_H_SKIN] = skin;
+    out[SSSG_H_FLAGS] |= SSSG_FLAG_SKINNED;
+    *words = total;
+    return out;
+}
+
+static BOOL CloudSkinned(const Cloud* c) {
+    return c->blob[0] && (c->blob[0][SSSG_H_FLAGS] & SSSG_FLAG_SKINNED) != 0;
+}
+
+BOOL SubsurfaceMeshSkinnable(size_t mesh, char* why, size_t whysize) {
+    #define NOT_SKINNABLE(...) { if (why && whysize) snprintf(why, whysize, __VA_ARGS__); return FALSE; }
+    Geometry* geo = RendererGeometry();
+    if (mesh >= geo->meshes.size) NOT_SKINNABLE("no object selected");
+    const MeshDescriptor* md = &geo->meshes.data[mesh];
+    size_t aid = RigOfMesh(mesh);
+    if (aid == (size_t)-1) NOT_SKINNABLE("the object has no rig");
+    MeshAnimation* anim = AnimationReference(aid);
+    if (anim->meshid != mesh) NOT_SKINNABLE("the object's pose block belongs to another rig");
+    if (anim->skeleton.bonecount == 0) NOT_SKINNABLE("the rig has no bones");
+    if (!RigSkinsValid(aid)) NOT_SKINNABLE("the object has no skin weights");
+    if ((size_t)md->pose + MAX_BONES > geo->poses.size) NOT_SKINNABLE("the rig has no pose block");
+    size_t unweighted = 0;
+    for (VertexID v = md->start; v <= md->end && md->end != (VertexID)-1; v++) {
+        const VertexSkin* vs = &geo->skins.data[md->skinstart + (v - md->start)];
+        float total = 0.0f;
+        for (int k = 0; k < MAX_BONE_INFLUENCES; k++) if (vs->indices[k] < MAX_BONES) total += vs->weights[k];
+        if (!(total > 0.0f)) unweighted++;
+    }
+    if (unweighted > 0) NOT_SKINNABLE("%zu vertices have no skin weights", unweighted);
+    if (why && whysize) why[0] = '\0';
+    return TRUE;
+    #undef NOT_SKINNABLE
 }
 
 static void LogStats(const SSSFitStats* s) {
@@ -1973,6 +2150,8 @@ static void ReleaseJobData(CloudTrainJob* j) {
     }
     EZ_FREE(j->positions);
     j->positions = NULL;
+    if (j->skins) EZ_FREE(j->skins);
+    j->skins = NULL;
     EZ_FREE(j->indices);
     j->indices = NULL;
     for (int k = 0; k < 3; k++) {
@@ -2038,11 +2217,12 @@ static void FinishChannel(CloudTrainJob* j) {
         c.blob[k][SSSG_H_TSTART] = s;
         c.blob[k][SSSG_H_MATERIAL] = j->material;
         memcpy(&c.blob[k][SSSG_H_SCALE], &j->scale, 4);
+        if (j->skinned) c.blob[k] = AttachSkinSections(c.blob[k], &c.words[k], j->positions, j->skins, j->vertex_count);
         total += c.words[k];
     }
     ReleaseJobData(j);
     StoreCloud(c);
-    snprintf(j->status, sizeof(j->status), "Done in %.0fs: %.1f KB cloud%s linked to \"%s\"", GetTime() - j->started, total * 4.0 / 1024.0, c.channels == 3 ? " (per channel)" : "", *MeshNameReference(j->mesh));
+    snprintf(j->status, sizeof(j->status), "Done in %.0fs: %.1f KB %scloud%s linked to \"%s\"", GetTime() - j->started, total * 4.0 / 1024.0, j->skinned ? "skinned " : "", c.channels == 3 ? " (per channel)" : "", *MeshNameReference(j->mesh));
     loginfo("%s", j->status);
     j->phase = SUBSURFACE_DONE;
 }
@@ -2154,11 +2334,22 @@ BOOL SubsurfaceTrainStart(size_t mesh, const GSSSConfig* config) {
     g_job.channels = MaterialDensities(mat, g_job.sigma);
     g_job.anisotropy = mat->anisotropy;
     g_job.scale = TransformScale(md);
+    g_job.skinned = config && config->skinned;
+    if (g_job.skinned) {
+        char why[128];
+        if (!SubsurfaceMeshSkinnable(mesh, why, sizeof(why))) {
+            snprintf(g_job.status, sizeof(g_job.status), "Failed: can't skin the gaussians, %s", why);
+            logerror(g_job.status);
+            g_job.phase = SUBSURFACE_FAILED;
+            return FALSE;
+        }
+    }
     size_t nv = geo->vertices.size;
     uint32_t* remap = EZ_ALLOC(nv ? nv : 1, sizeof(uint32_t));
     for (size_t i = 0; i < nv; i++) remap[i] = (uint32_t)-1;
     uint32_t* idx = EZ_ALLOC((size_t)g_job.tcount * 3, sizeof(uint32_t));
     vec3* pos = EZ_ALLOC((size_t)g_job.tcount * 3, sizeof(vec3));
+    VertexSkin* skins = g_job.skinned ? EZ_ALLOC((size_t)g_job.tcount * 3, sizeof(VertexSkin)) : NULL;
     uint32_t used = 0;
     for (uint32_t t = 0; t < g_job.tcount; t++) {
         const Triangle* tri = &geo->triangles.data[g_job.tstart + t];
@@ -2168,6 +2359,7 @@ BOOL SubsurfaceTrainStart(size_t mesh, const GSSSConfig* config) {
             if (remap[v] == (uint32_t)-1) {
                 remap[v] = used;
                 glm_vec3_copy(geo->vertices.data[v], pos[used]);
+                if (skins && v >= md->start && v <= md->end) skins[used] = geo->skins.data[md->skinstart + (v - md->start)];
                 used++;
             }
             idx[t * 3 + k] = remap[v];
@@ -2175,6 +2367,7 @@ BOOL SubsurfaceTrainStart(size_t mesh, const GSSSConfig* config) {
     }
     EZ_FREE(remap);
     g_job.positions = pos;
+    g_job.skins = skins;
     g_job.indices = idx;
     g_job.vertex_count = used;
     g_job.config = config ? *config : SubsurfaceDefaultConfig();
@@ -2206,6 +2399,7 @@ BOOL SubsurfaceTrainStart(size_t mesh, const GSSSConfig* config) {
     g_job.started = GetTime();
     g_job.phase = SUBSURFACE_TRAINING;
     snprintf(g_job.status, sizeof(g_job.status), "Starting");
+    if (g_job.skinned) loginfo("The internal gaussians will be skinned to the rig of \"%s\"", *MeshNameReference(mesh));
     if (g_job.channels == 3) loginfo("Training subsurface splats for \"%s\": %u triangles, coloured scattering -> one cloud per channel, sigma_t %.3f / %.3f / %.3f, g %.2f", *MeshNameReference(mesh), g_job.tcount, g_job.sigma[0], g_job.sigma[1], g_job.sigma[2], g_job.anisotropy);
     else loginfo("Training subsurface splats for \"%s\": %u triangles, sigma %.3f (mean free path %.4g), g %.2f", *MeshNameReference(mesh), g_job.tcount, g_job.sigma[0], 1.0 / g_job.sigma[0], g_job.anisotropy);
     loginfo("Subsurface splat training runs its walks on %s", g_job.gpu.gpu_name);
@@ -2283,7 +2477,9 @@ BOOL QuerySubsurfaceCloudInfo(size_t mesh, SubsurfaceCloudInfo* info) {
     info->anisotropy = c->anisotropy;
     info->scale = c->scale;
     info->material = c->material;
+    info->skinned = CloudSkinned(c);
     Geometry* geo = RendererGeometry();
+    info->deforming = mesh < geo->meshes.size && geo->meshes.data[mesh].pose != (uint32_t)-1;
     uint32_t s = 0;
     uint32_t n = 0;
     if (mesh >= geo->meshes.size || !MeshTriangles(&geo->meshes.data[mesh], &s, &n) || n != c->tcount) {
@@ -2516,6 +2712,18 @@ void ResolveSubsurfaceUpdate() {
     g_update_gsss = FALSE;
 }
 
+uint32_t SubsurfacePoseItems() {
+    return g_pose_items;
+}
+
+size_t* SubsurfacePosedWords() {
+    return &g_posed_words;
+}
+
+BOOL* SubsurfacePosedResize() {
+    return &g_resize_posed;
+}
+
 BOOL CheckAndResolveSubsurfaceUpdate(BOOL resolve) {
     if (resolve) ResolveSubsurfaceUpdate();
     else if (g_update_gsss && RendererGeometry()->gsss.size == 0) RebuildBuffer();
@@ -2533,3 +2741,11 @@ BOOL CheckAndResolveSubsurfaceUpdate(BOOL resolve) {
 //                         4-12 lower cholesky factor of the covariance (column major), 13-15 projection axis
 // internal gaussian words: 0-2 mean, 3 unused, 4-12 whitening matrix W = S^-1 R^T (column major),
 //                         13-19 path length field coefficients (see sss_length_model in shared.import)
+// skin words:             0-3 bone indices into the mesh's pose block, 4-7 their weights (skinned clouds only),
+//                         followed by 2 words per node: parent (SSSG_NONE at the root), arrival counter (0; the
+//                         GPU refit counts children in the uploaded copy and resets it)
+// posed buffer:           (GPU only, written by vertex.comp) per skinned blob, 16 words per internal gaussian (mean,
+//                         local stretch cbrt |det A|, whitening W A^-1) then 8 per node (refitted bounds, same links);
+//                         the uploaded blob headers hold their offsets in words 29 / 30
+// buffer header:          word 0 object count, 1 posing job table offset, 2 job count, 3 posing threads (one per node
+//                         of every skinned blob); a job is 4 words: blob base, mesh, 0, first thread

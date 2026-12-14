@@ -65,6 +65,7 @@ void sss_chord_visit(uint g, float c) {
 #import TriangleIntersectSuite
 #import RandomSuite
 #import SamplingSuite
+#import SubsurfaceLayout
 #import SubsurfaceSuite
 
 uint pick_triangle(float r) {

@@ -34,6 +34,7 @@ BOOL VINIT_Resources() {
     RegisterWriteSingleSSBO("SubsurfaceSSBOIn", 0);
     RegisterSingleSSBO("TransformedNormalSSBOIn", 0);
     RegisterSingleSSBO("TransformedVertexSSBOIn", 0);
+    RegisterSingleSSBO("SubsurfacePosedSSBOIn", 0);
     RegisterSingleSSBO("SplatSSBOIn", 0);
     RegisterSingleSSBO("WorkGroupHistorySSBOIn", 0);
     RegisterSingleSSBO("WorkGroupOffsetSSBOIn", 0);
@@ -79,6 +80,10 @@ BOOL VINIT_Resources() {
     BINDRESIZE2ARR("TransformedVertexSSBOIn", vertices, vec4);
     BINDRESIZE2ARR("TransformedNormalSSBOIn", normals, vec4);
     BINDRESIZE2ARR("SplatSSBOIn", splats, GaussianSplat);
+    FindAndBindResizeSingleSSBO("SubsurfacePosedSSBOIn",
+        (SchrodingBool){FALSE, (SchrodingBoolValue){.raw = SubsurfacePosedResize()}},
+        (SchrodingRef){TRUE, SubsurfacePosedWords()},
+        sizeof(uint32_t));
     BINDBVHRESIZE("WorkGroupHistorySSBOIn", groups, 16 * sizeof(uint32_t));
     BINDBVHRESIZE("WorkGroupOffsetSSBOIn", groups, 16 * sizeof(uint32_t));
     BINDBVHRESIZE("MortonSSBOIn", maxcount, sizeof(uint32_t));
