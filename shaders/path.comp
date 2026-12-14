@@ -1197,7 +1197,7 @@ vec3 pathtrace(Ray ray, inout uint hit_id, inout float hit_distance) {
         if (reflective) count_emission = true;
         else count_emission = ubo.direct == 0;
     }
-    if (ubo.debugmode == DEBUG_BOUNCES) return vec3(pow(float(i) / float(ubo.maxbounces), 2.0), 0, 0);
+    if (ubo.debugmode == DEBUG_BOUNCES) return vec3(i, 0, 0);
     if (ubo.debugmode == DEBUG_SSS_PATH) {
         // green: cloud, red: random walk, yellow: cloud whose exit projection failed, grey: no subsurface event
         if (g_sss_debug_kind == 1u) return vec3(0.0, 1.0, 0.0);
