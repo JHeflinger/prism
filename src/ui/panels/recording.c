@@ -234,7 +234,7 @@ static void UpdateRecordingPanel(float width, float height) {
             OverrideTimelineDT(-1.0f);
             Timeline()->playing = FALSE;
             g_inprogress = FALSE;
-            loginfo("Finished rendering videoin %.3fs! Saved to %s", g_timer, g_videopath);
+            loginfo("Finished rendering video in %.3fs! Saved to %s", g_timer, g_videopath);
         }
         float curr = GetRenderStats().accumulation;
         float frame_progress = 100.0f * curr / (float)g_samples;
