@@ -4,13 +4,10 @@
 #include "renderer/vulkan/vutils.h"
 #include "renderer/vulkan/vclean.h"
 #include "renderer/vulkan/vinit.h"
-#include "renderer/animation.h"
 #include "renderer/geometry.h"
-#include "renderer/simulator.h"
 #include "renderer/overlay.h"
 #include "renderer/trainer.h"
-#include "renderer/subsurface.h"
-#include "renderer/texture.h"
+#include "renderer/rgraph.h"
 #include "renderer/rmath.h"
 #include "renderer/rig.h"
 #include "ui/panels/recording.h"
@@ -179,6 +176,9 @@ void DestroyRenderer() {
 void Render() {
     static BOOL async_update = TRUE;
 	const size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH;
+
+    // compile rendergraph
+    CompileRenderGraph(&(g_renderer.graph));
 
     // update calculated sizes
     g_renderer.geometry.maxprimitives = g_renderer.geometry.triangles.size + g_renderer.geometry.splats.size;

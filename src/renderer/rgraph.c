@@ -2,9 +2,6 @@
 #include "renderer/shader.h"
 #include <util/logger.h>
 
-IMPL_ARRLIST(ShaderPass);
-IMPL_ARRLIST(ShaderBatch);
-
 void RenderGraphAdd(RenderGraph* graph, const char* name, ShaderPassDetails details) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
     if (!IsShaderRegistered(name)) {
@@ -12,24 +9,81 @@ void RenderGraphAdd(RenderGraph* graph, const char* name, ShaderPassDetails deta
         return;
     }
     ARRLIST_ShaderPass_add(&(graph->serial), (ShaderPass){ details, ShaderHandle(name) });
+    if ((!graph->changed && 
+        graph->serial.size <= graph->cached.size &&
+        memcmp(
+            &(graph->serial.data[graph->serial.size - 1]),
+            &(graph->cached.data[graph->serial.size - 1]),
+            sizeof(ShaderPass)) != 0) ||
+        graph->serial.size > graph->cached.size) {
+        graph->changed = TRUE;
+    }
 }
 
 void RenderGraphNativeAdd(RenderGraph* graph, const char* name) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
-    // TODO:
+    ShaderPassDetails details = (ShaderPassDetails){ INVOCATION_GROUP_SIZE };
+    RenderGraphAdd(graph, name, details);
 }
 
 void CompileRenderGraph(RenderGraph* graph) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
-
+    if (!graph->changed && graph->cached.size == graph->serial.size) return;
+    ARRLIST_ShaderBatch_clear(&(graph->batches));
+    for (size_t serial_index = 0; serial_index < graph->serial.size; serial_index++) {
+        ShaderPass pass = graph->serial.data[serial_index];
+        VulkanShader* shader = ShaderRef(pass.handle);
+        size_t found = (size_t)-1;
+        for (int batch_index = ((int)(graph->batches.size)) - 1; batch_index >= 0 && found == (size_t)-1; batch_index--) {
+            ShaderBatch* batch = &(graph->batches.data[batch_index]);
+            for (size_t bound_index = 0; bound_index < shader->variables[0].size && found == (size_t)-1; bound_index++) {
+                VulkanBoundVariable* vbv = &(shader->variables[0].data[bound_index]);
+                if (vbv->usage == READ_ONLY || vbv->usage == READ_WRITE) {
+                    for (size_t write_index = 0; write_index < batch->writes.size; write_index++) {
+                        if (batch->writes.data[write_index] == vbv->handle) {
+                            found = batch_index;
+                            break;
+                        }
+                    }
+                }
+                if (vbv->usage == WRITE_ONLY || vbv->usage == READ_WRITE) {
+                    for (size_t read_index = 0; read_index < batch->reads.size; read_index++) {
+                        if (batch->reads.data[read_index] == vbv->handle) {
+                            found = batch_index;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        size_t batch = found == (size_t)-1 ? 0 : found + 1;
+        while (batch >= graph->batches.size) ARRLIST_ShaderBatch_add(&(graph->batches), (ShaderBatch){ 0 });
+        ShaderBatch* addto = &(graph->batches.data[batch]);
+        ARRLIST_ShaderPass_add(&(addto->shaders), pass);
+        for (size_t bound_index; bound_index < shader->variables[0].size; bound_index++) {
+            VulkanBoundVariable* vbv = &(shader->variables[0].data[bound_index]);
+            if (vbv->usage == READ_ONLY || vbv->usage == READ_WRITE)
+                ARRLIST_VulkanResourceHandle_add(&(addto->reads), vbv->handle);
+            if (vbv->usage == WRITE_ONLY || vbv->usage == READ_WRITE)
+                ARRLIST_VulkanResourceHandle_add(&(addto->writes), vbv->handle);
+        }
+    }
+    ARRLIST_ShaderPass_clear(&(graph->cached));
+    graph->cached = graph->serial;
+    graph->serial = (ARRLIST_ShaderPass){ 0 };
+    graph->changed = FALSE;
+    EZ_WARN("Compiled rendergraph!");
+    for (size_t i = 0; i < graph->batches.size; i++) {
+        ShaderBatch* batch = &(graph->batches.data[i]);
+        EZ_INFO("BATCH %d:", (int)(i + 1));
+        for (size_t j = 0; j < batch->shaders.size; j++) {
+            VulkanShader* shader = ShaderRef(batch->shaders.data[j].handle);
+            EZ_INFO("\t%s", shader->filename);
+        }
+    }
 }
 
 void RecordRenderGraph(RenderGraph* graph) {
-    EZ_ASSERT(graph, "Cannot operate on a null graph!");
-
-}
-
-void ClearRenderGraph(RenderGraph* graph) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
     // TODO:
 }

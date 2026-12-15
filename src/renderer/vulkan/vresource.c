@@ -8,8 +8,6 @@
 
 #define MAX_RESOURCE_NAME 64
 
-IMPL_ARRLIST(VulkanResourceHandle);
-
 DECLARE_ARRLIST(VkBufferMemoryBarrier);
 IMPL_ARRLIST(VkBufferMemoryBarrier);
 typedef struct {
@@ -876,9 +874,12 @@ VulkanBoundVariable GetResourceVariable(const char* name, VariableUsageType usag
     EZ_ASSERT(handle < g_resources.size, "Invalid resource name \"%s\"! Are you sure it was registered?", name);
     AbstractedResource* ar = &(g_resources.data[handle]);
     VulkanBoundVariable var = { 0 };
+    var.handle = handle;
     var.usage = usage;
     var.type = ar->type;
     var.data.reference = TRUE;
+    if (strlen(name) > MAX_BOUND_VARIABLE_NAME) EZ_ASSERT("Resource variable name \"%s\" is too long!", name);
+    strcpy(var.name, name);
     switch (ar->type) {
         case UNIFORM_BUFFER: {
             var.data.value = &(FindResourceBuffers(name)[frame].buffer);

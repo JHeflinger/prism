@@ -3,13 +3,6 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-typedef uint32_t VulkanResourceHandle;
-typedef void* VulkanResourceMapping;
-
-DECLARE_ARRLIST(VulkanResourceHandle);
-
-#define INVALID_RESOURCE ((VulkanResourceHandle)(-1))
-
 VulkanResourceHandle RegisterUniformBuffer(const char* name, size_t size);
 
 VulkanResourceHandle RegisterImageSampler3D(const char* name, size_t w, size_t l, size_t h);

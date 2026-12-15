@@ -3,6 +3,11 @@
 
 #include "renderer/rstructs.h"
 
+typedef uint32_t VulkanResourceHandle;
+typedef void* VulkanResourceMapping;
+DECLARE_ARRLIST(VulkanResourceHandle);
+#define INVALID_RESOURCE ((VulkanResourceHandle)(-1))
+
 typedef struct {
     VkImage image;
     VkImageView view;
@@ -211,6 +216,8 @@ typedef enum {
 } VariableUsageType;
 
 typedef struct {
+    char name[MAX_BOUND_VARIABLE_NAME];
+    VulkanResourceHandle handle;
 	VulkanResourceType type;
 	SchrodingRef data;
     VariableUsageType usage;
@@ -256,6 +263,30 @@ typedef struct {
 } ShaderRegistry;
 
 typedef struct {
+    size_t invocations;
+} ShaderPassDetails;
+
+typedef struct {
+    ShaderPassDetails details;
+    size_t handle;
+} ShaderPass;
+DECLARE_ARRLIST(ShaderPass);
+
+typedef struct {
+    ARRLIST_ShaderPass shaders;
+    ARRLIST_VulkanResourceHandle reads;
+    ARRLIST_VulkanResourceHandle writes;
+} ShaderBatch;
+DECLARE_ARRLIST(ShaderBatch);
+
+typedef struct {
+    ARRLIST_ShaderPass serial;
+    ARRLIST_ShaderPass cached;
+    ARRLIST_ShaderBatch batches;
+    BOOL changed;
+} RenderGraph;
+
+typedef struct {
     RendererStats stats;
     VulkanObject vulkan;
     CPUSwap swapchain;
@@ -264,6 +295,7 @@ typedef struct {
     Geometry geometry;
     Vector2 viewport;
     ShaderRegistry shaders;
+    RenderGraph graph;
 } Renderer;
 
 #endif
