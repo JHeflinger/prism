@@ -2,30 +2,25 @@ OPTIMIZATION MONTH!
 [X] 1. Quick & dirty optimizations (any-hit shadowing, 64-byte node layout, leaf triangle data)
 [ ] 2. Render graph architecture
 [ ] 3. Wavefront splitting
-[ ] 4. Advanced rendergraph (transient memory, static graph, and split barriers, non-general barriers, multi-dimensional invocation groups)
+[ ] 4. Advanced rendergraph (transient memory, split barriers, non-general barriers, multi-dimensional invocation groups, maybe even dynamically evaluate invocation groups?)
 [ ] 5. CWBVH and PLOC/H-PLOC
 [ ] 6. ray sorting
 [ ] 7. adaptive sampling
 [ ] 8. Upscaling techniques
 [ ] 9. TLAS/instancinig (here is where we should probably split all bvh constructions apart so the rendergraph can do them in paralleel)
 
-access grouping where write/read types are grouped together, that way we don't need a barrier between two different reads if we use the same layout for both
-batching where we actually find what can be done at the same time
-reorder individual branches
-make use of transient memory
-split barriers...
-
-3. compile rendergraph
-4. verify rendergraph!
-5. record rendergraph
-6. all the other rendergraph functions
 7. use rendergraph
-      a. move descriptor sets to dynamically resize and be managed by resource system
       b. delete vupdate
-      c. combine vinit and vclean
-8. dont forget to remove old shaderrs impl
-
+      c. combine vinit and vclean into vcore
+8. dont forget to remove old shaderrs impl including flags at allat
+9. clean up render function
 
 Do you notice grid like patterns you see around the corners? You can remove them by swapping the order of step size in your atrous passes.
 Instead of 1, 2, 4, 8, 16
 You do 1, 16, 8, 4, 2
+
+steps:
+1. default + bvh pipeline
+2. pathtracing pipeline
+3. headless pipeline
+ignore sim for now...

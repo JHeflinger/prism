@@ -9,6 +9,7 @@
 #include "renderer/overlay.h"
 #include "renderer/trainer.h"
 #include "renderer/rgraph.h"
+#include "renderer/stages.h"
 #include "renderer/rmath.h"
 #include "renderer/rig.h"
 #include "ui/panels/recording.h"
@@ -101,6 +102,7 @@ BOOL ResizeRenderer(size_t width, size_t height) {
         EZ_ASSERT(IsRenderTextureValid(g_renderer.swapchain.target[i]), "Unable to load target texture");
     }
     VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.descriptors);
+    RefreshAllShaders();
     SetViewportSlice(width, height);
     RendererCamera()->config.reset = TRUE;
     loginfo("Renderer resolution set to %zux%zu", width, height);
@@ -163,9 +165,6 @@ void DestroyRenderer() {
     CleanGeometryOperations();
     CleanDeformation();
 
-    // destroy shaders
-    UnregisterShaders();
-
     // destroy vulkan resources
     VCLEAN_Vulkan(&(g_renderer.vulkan));
 
@@ -179,25 +178,7 @@ void DestroyRenderer() {
 
 void Render() {
     static BOOL async_update = TRUE;
-	const size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH;
-
-    // compile rendergraph
-    RenderGraphNativeAdd(&(g_renderer.graph), "vertex");
-    RenderGraphNativeAdd(&(g_renderer.graph), "centroids");
-    RenderGraphNativeAdd(&(g_renderer.graph), "histogram");
-    RenderGraphNativeAdd(&(g_renderer.graph), "history");
-    RenderGraphNativeAdd(&(g_renderer.graph), "scatter");
-    RenderGraphNativeAdd(&(g_renderer.graph), "leaves");
-    RenderGraphNativeAdd(&(g_renderer.graph), "bvh");
-    RenderGraphNativeAdd(&(g_renderer.graph), "rebind");
-    RenderGraphNativeAdd(&(g_renderer.graph), "default");
-    RenderGraphNativeAdd(&(g_renderer.graph), "path");
-    RenderGraphNativeAdd(&(g_renderer.graph), "fluid");
-    RenderGraphNativeAdd(&(g_renderer.graph), "denoise");
-    RenderGraphNativeAdd(&(g_renderer.graph), "tonemap");
-    RenderGraphNativeAdd(&(g_renderer.graph), "analyze");
-    RenderGraphNativeAdd(&(g_renderer.graph), "overlay");
-    CompileRenderGraph(&(g_renderer.graph));
+	const size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH; 
 
     // update calculated sizes
     g_renderer.geometry.maxprimitives = g_renderer.geometry.triangles.size + g_renderer.geometry.splats.size;
@@ -554,9 +535,27 @@ void Render() {
         // reset renderer frame time
         g_rft = 0.0f;
 
-        // reset command buffer and record it
-        vkResetCommandBuffer(g_renderer.vulkan.core.scheduler.commands.commands[g_renderer.swapchain.index], 0);
-        VUPDT_RecordCommand(g_renderer.vulkan.core.scheduler.commands.commands[g_renderer.swapchain.index]);
+        // compile rendergraph
+        /*RenderGraphNativeAdd(&(g_renderer.graph), "vertex");
+        RenderGraphNativeAdd(&(g_renderer.graph), "centroids");
+        RenderGraphNativeAdd(&(g_renderer.graph), "histogram");
+        RenderGraphNativeAdd(&(g_renderer.graph), "history");
+        RenderGraphNativeAdd(&(g_renderer.graph), "scatter");
+        RenderGraphNativeAdd(&(g_renderer.graph), "leaves");
+        RenderGraphNativeAdd(&(g_renderer.graph), "bvh");
+        RenderGraphNativeAdd(&(g_renderer.graph), "rebind");
+        RenderGraphNativeAdd(&(g_renderer.graph), "default");
+        RenderGraphNativeAdd(&(g_renderer.graph), "path");
+        RenderGraphNativeAdd(&(g_renderer.graph), "fluid");
+        RenderGraphNativeAdd(&(g_renderer.graph), "denoise");
+        RenderGraphNativeAdd(&(g_renderer.graph), "tonemap");
+        RenderGraphNativeAdd(&(g_renderer.graph), "analyze");
+        RenderGraphNativeAdd(&(g_renderer.graph), "overlay");*/
+        PreviewPipeline();
+        CompileRenderGraph(&(g_renderer.graph));
+
+        // record shaders to command buffer
+        RecordRenderGraph(&(g_renderer.graph), g_renderer.vulkan.core.scheduler.commands.commands[g_renderer.swapchain.index]);
 
         // submit command buffer
         uint64_t waitVal = g_renderer.vulkan.core.transfer.signal;
@@ -632,8 +631,6 @@ void Render() {
     if (g_renderer.dimensions.x != targetres.x || g_renderer.dimensions.y != targetres.y) {
         ResizeRenderer(targetres.x, targetres.y);
     }
-
-    #undef TRANSFER_UPDATE
 }
 
 static void DrawHelper(float x, float y, float w, float h, float maxw, float maxh) {

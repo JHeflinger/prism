@@ -1,9 +1,11 @@
 #include "vclean.h"
 #include "renderer/vulkan/vresource.h"
+#include "renderer/vulkan/vshaders.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/renderer.h"
 
 void VCLEAN_Resources() {
+    UnregisterShaders();
     DestroyVulkanResources();
 }
 

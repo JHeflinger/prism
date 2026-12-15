@@ -260,7 +260,8 @@ BOOL CheckAndResolveBVHUpdate(BOOL resolve) {
         RawRendererRef()->geometry.changes.update_triangles ||
         RawRendererRef()->geometry.changes.update_meshes ||
         RawRendererRef()->geometry.changes.update_poses ||
-        RawRendererRef()->geometry.changes.update_splats;
+        RawRendererRef()->geometry.changes.update_splats ||
+        RawRendererRef()->geometry.changes.update_normals; // <- technically doesn't pertain to bvh, but this is more of a "update geometry"
     RawRendererRef()->geometry.changes.bvh_fullcount = RawRendererRef()->geometry.triangles.maxsize + RawRendererRef()->geometry.splats.maxsize;
     RawRendererRef()->geometry.changes.bvh_maxcount = RawRendererRef()->geometry.triangles.maxsize > RawRendererRef()->geometry.splats.maxsize ? RawRendererRef()->geometry.triangles.maxsize : RawRendererRef()->geometry.splats.maxsize;
     RawRendererRef()->geometry.changes.bvh_groups = (size_t)ceil(RawRendererRef()->geometry.changes.bvh_maxcount / (float)INVOCATION_GROUP_SIZE);

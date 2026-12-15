@@ -25,7 +25,8 @@ void RenderGraphAdd(RenderGraph* graph, const char* name, ShaderPassDetails deta
 
 void RenderGraphNativeAdd(RenderGraph* graph, const char* name) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
-    ShaderPassDetails details = (ShaderPassDetails){ (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y, FALSE, (VulkanPushConstants){ 0 }};
+    uint32_t pixels = (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y;
+    ShaderPassDetails details = (ShaderPassDetails){ pixels, FALSE, (VulkanPushConstants){ 0 }};
     RenderGraphAdd(graph, name, details);
 }
 
@@ -123,7 +124,8 @@ void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command) {
                     0, sizeof(VulkanPushConstants),
                     &(batch->shaders.data[j].details.constants));
             }
-            vkCmdDispatch(command, batch->shaders.data[j].details.invocations, 1, 1);
+            uint32_t threads = batch->shaders.data[j].details.invocations;
+            vkCmdDispatch(command, (threads + INVOCATION_GROUP_SIZE - 1) / INVOCATION_GROUP_SIZE, 1, 1);
         }
         VUTIL_RecordGeneralBarrier(command);
     }
