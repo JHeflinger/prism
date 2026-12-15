@@ -6,8 +6,6 @@
 #include <easyobjects.h>
 #include <easyhash.h>
 
-#define MAX_RESOURCE_NAME 64
-
 DECLARE_ARRLIST(VkBufferMemoryBarrier);
 IMPL_ARRLIST(VkBufferMemoryBarrier);
 typedef struct {
@@ -58,25 +56,11 @@ typedef struct {
 DECLARE_ARRLIST(AbstractedResource);
 IMPL_ARRLIST(AbstractedResource);
 
-typedef struct {
-    char name[MAX_RESOURCE_NAME];
-} ResourceName; // this exists so hashmap doesn't compare pointers
-static uint64_t HashResourceName(ResourceName rn) { return ez_hash_string(rn.name); }
-DECLARE_HASHMAP(ResourceName, uint32_t, ResourceMap);
-IMPL_HASHMAP(ResourceName, uint32_t, ResourceMap, HashResourceName);
-
 static HASHMAP_ResourceMap g_resource_mapping = { 0 };
 static ARRLIST_AbstractedResource g_resources = { 0 };
 static ResourceSyncer g_syncer = { 0 };
 static ARRLIST_VulkanResourceHandle g_readables = { 0 };
 static ARRLIST_VulkanResourceHandle g_bound = { 0 };
-
-static ResourceName MakeResourceName(const char* name) {
-    ResourceName rn = { 0 };
-    EZ_ASSERT(strlen(name) < MAX_RESOURCE_NAME, "Resource name \"%s\" is longer than %d characters", name, MAX_RESOURCE_NAME - 1);
-    strncpy(rn.name, name, MAX_RESOURCE_NAME - 1);
-    return rn;
-}
 
 static size_t BytesPerPixel(VulkanImageFormat format) {
     switch (format) {

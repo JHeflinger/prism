@@ -226,7 +226,7 @@ typedef struct {
 DECLARE_ARRLIST(VulkanBoundVariable);
 
 typedef struct {
-	const char* filename;
+	char filename[MAX_SHADER_FILE_NAME];
 	ARRLIST_VulkanBoundVariable variables[CPUSWAP_LENGTH];
 } VulkanShader;
 
@@ -255,10 +255,14 @@ typedef struct {
     VulkanMetadata metadata;
 } VulkanObject;
 
-DECLARE_HASHMAP(const char*, size_t, ShaderMap);
+typedef struct {
+    char name[MAX_RESOURCE_NAME];
+} ResourceName; // this exists so hashmap doesn't compare pointers
+DECLARE_HASHMAP(ResourceName, uint32_t, ResourceMap);
+ResourceName MakeResourceName(const char* name);
 
 typedef struct {
-    HASHMAP_ShaderMap mapping;
+    HASHMAP_ResourceMap mapping;
     ARRLIST_VulkanShaderPtr contents;
 } ShaderRegistry;
 

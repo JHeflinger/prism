@@ -8,7 +8,6 @@
 #include "renderer/material.h"
 #include "renderer/texture.h"
 #include "renderer/deform.h"
-#include "renderer/shader.h"
 #include "renderer/camera.h"
 #include "renderer/light.h"
 #include "renderer/splat.h"

@@ -51,6 +51,23 @@ BOOL VINIT_Resources() {
     RegisterReadSSBOs("OverlaySSBO", sizeof(OverlaySSBO));
     RegisterImageSampler3D("densityImage", 2, 2, 2);
 
+    // register shaders
+    RegisterNativeShader("vertex");
+    RegisterNativeShader("centroids");
+    RegisterNativeShader("histogram");
+    RegisterNativeShader("history");
+    RegisterNativeShader("scatter");
+    RegisterNativeShader("leaves");
+    RegisterNativeShader("bvh");
+    RegisterNativeShader("rebind");
+    RegisterNativeShader("default");
+    RegisterNativeShader("path");
+    RegisterNativeShader("fluid");
+    RegisterNativeShader("denoise");
+    RegisterNativeShader("tonemap");
+    RegisterNativeShader("analyze");
+    RegisterNativeShader("overlay");
+
     // bind resources
     #define BIND2ARR(name, cpuname, stride) FindAndBindUpdateSingleSSBO(name, \
         (void*)(&(RawRendererRef()->geometry.cpuname.data)), \

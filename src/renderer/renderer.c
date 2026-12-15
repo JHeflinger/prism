@@ -1,5 +1,6 @@
 #include "renderer.h"
 #include "renderer/vulkan/vresource.h"
+#include "renderer/vulkan/vshaders.h"
 #include "renderer/vulkan/vupdate.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/vulkan/vclean.h"
@@ -168,6 +169,9 @@ void DestroyRenderer() {
     // destroy vulkan resources
     VCLEAN_Vulkan(&(g_renderer.vulkan));
 
+    // destroy rendergraph
+    DestroyRenderGraph(&(g_renderer.graph));
+
     // unload cpu swap textures
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++)
 	    UnloadRenderTexture(g_renderer.swapchain.target[i]);
@@ -178,6 +182,9 @@ void Render() {
 	const size_t new_ind = (g_renderer.swapchain.index + 1) % CPUSWAP_LENGTH;
 
     // compile rendergraph
+    RenderGraphNativeAdd(&(g_renderer.graph), "vertex");
+    RenderGraphNativeAdd(&(g_renderer.graph), "path");
+    RenderGraphNativeAdd(&(g_renderer.graph), "tonemap");
     CompileRenderGraph(&(g_renderer.graph));
 
     // update calculated sizes
