@@ -1,5 +1,8 @@
 #include "rgraph.h"
+#include "renderer/vulkan/vresource.h"
 #include "renderer/vulkan/vshaders.h"
+#include "renderer/vulkan/vutils.h"
+#include "renderer/renderer.h"
 #include <util/logger.h>
 
 void RenderGraphAdd(RenderGraph* graph, const char* name, ShaderPassDetails details) {
@@ -22,7 +25,7 @@ void RenderGraphAdd(RenderGraph* graph, const char* name, ShaderPassDetails deta
 
 void RenderGraphNativeAdd(RenderGraph* graph, const char* name) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
-    ShaderPassDetails details = (ShaderPassDetails){ INVOCATION_GROUP_SIZE };
+    ShaderPassDetails details = (ShaderPassDetails){ (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y, FALSE, (VulkanPushConstants){ 0 }};
     RenderGraphAdd(graph, name, details);
 }
 
@@ -80,20 +83,59 @@ void CompileRenderGraph(RenderGraph* graph) {
     graph->cached = graph->serial;
     graph->serial = (ARRLIST_ShaderPass){ 0 };
     graph->changed = FALSE;
-    EZ_WARN("Compiled rendergraph!");
-    for (size_t i = 0; i < graph->batches.size; i++) {
-        ShaderBatch* batch = &(graph->batches.data[i]);
-        EZ_INFO("BATCH %d:", (int)(i + 1));
-        for (size_t j = 0; j < batch->shaders.size; j++) {
-            VulkanShader* shader = ShaderRef(batch->shaders.data[j].handle);
-            EZ_INFO("\t%s", shader->filename);
-        }
-    }
 }
 
-void RecordRenderGraph(RenderGraph* graph) {
+void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
-    // TODO:
+
+    // reset command
+    vkResetCommandBuffer(command, 0);
+
+    // begin command
+    VkCommandBufferBeginInfo beginInfo = { 0 };
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    VkResult result = vkBeginCommandBuffer(command, &beginInfo);
+    EZ_ASSERT(result == VK_SUCCESS, "Failed to begin recording command buffer!");
+
+    // ownership aquisition
+    FlushTransferBarriers(command);
+
+    // record shaders
+    for (size_t i = 0; i < graph->batches.size; i++) {
+        ShaderBatch* batch = &(graph->batches.data[i]);
+        for (size_t j = 0; j < batch->shaders.size; j++) {
+            VulkanShader* shader = ShaderRef(batch->shaders.data[j].handle);
+            vkCmdBindPipeline(
+                command,
+                VK_PIPELINE_BIND_POINT_COMPUTE,
+                shader->pipe.pipeline);
+            vkCmdBindDescriptorSets(
+                command,
+                VK_PIPELINE_BIND_POINT_COMPUTE,
+                shader->pipe.layout, 0, 1,
+                &(shader->descriptors.sets[RawRendererRef()->swapchain.index]),
+                0, NULL);
+            if (batch->shaders.data[j].details.push) {
+                vkCmdPushConstants(
+                    command,
+                    shader->pipe.layout,
+                    VK_SHADER_STAGE_COMPUTE_BIT,
+                    0, sizeof(VulkanPushConstants),
+                    &(batch->shaders.data[j].details.constants));
+            }
+            vkCmdDispatch(command, batch->shaders.data[j].details.invocations, 1, 1);
+        }
+        VUTIL_RecordGeneralBarrier(command);
+    }
+
+    // copy readable resources to staging
+    StageReadableBarriers(command);
+
+    // end command
+    result = vkEndCommandBuffer(command);
+    if (result != VK_SUCCESS) {
+        EZ_FATAL("Failed to record command!");
+    }
 }
 
 void DestroyRenderGraph(RenderGraph* graph) {
@@ -106,4 +148,16 @@ void DestroyRenderGraph(RenderGraph* graph) {
     ARRLIST_ShaderBatch_clear(&(graph->batches));
     ARRLIST_ShaderPass_clear(&(graph->cached));
     ARRLIST_ShaderPass_clear(&(graph->serial));
+}
+
+void PrintRenderGraph(RenderGraph* graph) {
+    EZ_WARN("Compiled rendergraph!");
+    for (size_t i = 0; i < graph->batches.size; i++) {
+        ShaderBatch* batch = &(graph->batches.data[i]);
+        EZ_INFO("BATCH %d:", (int)(i + 1));
+        for (size_t j = 0; j < batch->shaders.size; j++) {
+            VulkanShader* shader = ShaderRef(batch->shaders.data[j].handle);
+            EZ_INFO("\t%s", shader->filename);
+        }
+    }
 }

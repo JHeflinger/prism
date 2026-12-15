@@ -1,8 +1,10 @@
 #include "vshaders.h"
 #include "renderer/vulkan/vresource.h"
+#include "renderer/vulkan/vutils.h"
 #include "renderer/renderer.h"
-#include <easymemory.h>
 #include <easyobjects.h>
+#include <easymemory.h>
+#include <easyfile.h>
 #include <util/logger.h>
 
 static char* last_relevant_word(char* str, int len) {
@@ -26,6 +28,8 @@ static BOOL is_alphanumeric(char c) {
 VulkanShader* GenerateShader(const char* readfile, const char* sourcefile) {
 	VulkanShader* shader = EZ_ALLOC(1, sizeof(VulkanShader));
     EZ_ASSERT(strlen(sourcefile) < MAX_SHADER_FILE_NAME, "shader source file \"%s\" name too big!", sourcefile);
+
+    // analyze content
     strcpy(shader->filename, sourcefile);
 	FILE* f = fopen(readfile, "r");
 	if (f) {
@@ -98,7 +102,104 @@ VulkanShader* GenerateShader(const char* readfile, const char* sourcefile) {
 		return NULL;
 	}
 	fclose(f);
-	return shader;
+
+    // generate descriptors
+    {
+        size_t vars = shader->variables[0].size;
+        VkDescriptorPoolSize* poolSizes = EZ_ALLOC(vars, sizeof(VkDescriptorPoolSize));
+        VkDescriptorSetLayoutBinding* bindings = EZ_ALLOC(vars, sizeof(VkDescriptorSetLayoutBinding));
+        for (size_t j = 0; j < vars; j++) {
+            bindings[j].binding = j;
+            bindings[j].descriptorType = (VkDescriptorType)(shader->variables[0].data[j].type);
+            bindings[j].descriptorCount = 1;
+            bindings[j].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+            poolSizes[j].type = (VkDescriptorType)(shader->variables[0].data[j].type);
+            poolSizes[j].descriptorCount = CPUSWAP_LENGTH;
+        }
+        VkDescriptorSetLayoutCreateInfo layoutInfo = { 0 };
+        layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+        layoutInfo.bindingCount = vars;
+        layoutInfo.pBindings = bindings;
+        VkResult result = vkCreateDescriptorSetLayout(
+            RawRendererRef()->vulkan.core.general.interface,
+            &layoutInfo, NULL, &(shader->descriptors.layout));
+        if (result != VK_SUCCESS) {
+            EZ_FATAL("Failed to create descriptor set layout!");
+            return NULL;
+        }
+        VkDescriptorPoolCreateInfo poolInfo = { 0 };
+        poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        poolInfo.poolSizeCount = vars;
+        poolInfo.pPoolSizes = poolSizes;
+        poolInfo.maxSets = CPUSWAP_LENGTH;
+        result = vkCreateDescriptorPool(
+            RawRendererRef()->vulkan.core.general.interface,
+            &poolInfo, NULL, &(shader->descriptors.pool));
+        if (result != VK_SUCCESS) {
+            EZ_FATAL("Failed to create descriptor pool!");
+            return NULL;
+        }
+        VkDescriptorSetLayout layouts[CPUSWAP_LENGTH];
+        for (size_t k = 0; k < CPUSWAP_LENGTH; k++) layouts[k] = shader->descriptors.layout;
+        VkDescriptorSetAllocateInfo allocInfo = { 0 };
+        allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        allocInfo.descriptorPool = shader->descriptors.pool;
+        allocInfo.descriptorSetCount = CPUSWAP_LENGTH;
+        allocInfo.pSetLayouts = layouts;
+        result = vkAllocateDescriptorSets(
+            RawRendererRef()->vulkan.core.general.interface,
+            &allocInfo, shader->descriptors.sets);
+        if (result != VK_SUCCESS) {
+            EZ_FATAL("Failed to create descriptor sets!");
+            return NULL;
+        }
+        EZ_FREE(poolSizes);
+        EZ_FREE(bindings);
+    }
+
+    // generate pipeline objects
+    {
+        ez_File* shadercode = ez_load_file(shader->filename);
+        VkShaderModule shadermodule = VUTIL_CreateShader(shadercode);
+        ez_free_file(shadercode);
+        VkPipelineShaderStageCreateInfo createInfo = { 0 };
+        createInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        createInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        createInfo.module = shadermodule;
+        createInfo.pName = "main";
+        VkPushConstantRange pushRange = { 0 };
+        pushRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        pushRange.offset = 0;
+        pushRange.size = sizeof(VulkanPushConstants);
+        VkPipelineLayoutCreateInfo layoutInfo = { 0 };
+        layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        layoutInfo.setLayoutCount = 1;
+        layoutInfo.pSetLayouts = &(shader->descriptors.layout);
+        layoutInfo.pushConstantRangeCount = 1;
+        layoutInfo.pPushConstantRanges = &pushRange;
+        VkResult result = vkCreatePipelineLayout(
+            RawRendererRef()->vulkan.core.general.interface,
+            &(layoutInfo), NULL, &(shader->pipe.layout));
+        if (result != VK_SUCCESS) {
+            EZ_FATAL("Failed to create pipeline layout!");
+            return NULL;
+        }
+        VkComputePipelineCreateInfo pipelineInfo = { 0 };
+        pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+        pipelineInfo.layout = shader->pipe.layout;
+        pipelineInfo.stage = createInfo;
+
+        result = vkCreateComputePipelines(
+            RawRendererRef()->vulkan.core.general.interface,
+            VK_NULL_HANDLE, 1, &pipelineInfo, NULL, &(shader->pipe.pipeline));
+        if (result != VK_SUCCESS) {
+            EZ_FATAL("Failed to create pipeline!");
+            return NULL;
+        }
+	    vkDestroyShaderModule(RawRendererRef()->vulkan.core.general.interface, shadermodule, NULL);
+    }
+
+    return shader;
 }
 
 void RegisterShader(const char* name, const char* srcpath, const char* compiledpath) {
@@ -110,8 +211,7 @@ void RegisterShader(const char* name, const char* srcpath, const char* compiledp
     vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
     ARRLIST_VulkanShaderPtr_add(&(r->shaders.contents), GenerateShader(srcpath, compiledpath));
     HASHMAP_ResourceMap_set(&(r->shaders.mapping), MakeResourceName(name), r->shaders.contents.size - 1);
-    // TODO: destroy descriptors
-    // TODO: iinitialize descriptors
+    RefreshShader(r->shaders.contents.size - 1);
 }
 
 void RegisterNativeShader(const char* name) {
@@ -155,7 +255,64 @@ void UnregisterShaders() {
         for (size_t j = 0; j < CPUSWAP_LENGTH; j++) {
             ARRLIST_VulkanBoundVariable_clear(&(r->shaders.contents.data[i]->variables[j]));
         }
+        vkDestroyDescriptorPool(RawRendererRef()->vulkan.core.general.interface, r->shaders.contents.data[i]->descriptors.pool, NULL);
+        vkDestroyDescriptorSetLayout(RawRendererRef()->vulkan.core.general.interface, r->shaders.contents.data[i]->descriptors.layout, NULL);
+        vkDestroyPipeline(RawRendererRef()->vulkan.core.general.interface, r->shaders.contents.data[i]->pipe.pipeline, NULL);
+        vkDestroyPipelineLayout(RawRendererRef()->vulkan.core.general.interface, r->shaders.contents.data[i]->pipe.layout, NULL);
         EZ_FREE(r->shaders.contents.data[i]);
     }
     ARRLIST_VulkanShaderPtr_clear(&(r->shaders.contents));
+}
+
+BOOL FindAndRefreshShader(const char* name) {
+    if (!IsShaderRegistered(name)) {
+        logerror("Unable to find shader \"%s\"", name);
+        return FALSE;
+    }
+    RefreshShader(ShaderHandle(name));
+    return TRUE;
+}
+
+void RefreshShader(size_t handle) {
+    VulkanShader* shader = ShaderRef(handle);
+    size_t vars = shader->variables[0].size;
+    for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
+        VkDescriptorBufferInfo* bufferInfos = EZ_ALLOC(vars, sizeof(VkDescriptorBufferInfo));
+        VkDescriptorImageInfo* imageInfos = EZ_ALLOC(vars, sizeof(VkDescriptorImageInfo));
+        VkWriteDescriptorSet* descriptorWrites = EZ_ALLOC(vars, sizeof(VkWriteDescriptorSet));
+        for (size_t k = 0; k < vars; k++) {
+            VulkanBoundVariable var = shader->variables[i].data[k];
+            descriptorWrites[k].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            descriptorWrites[k].dstSet = shader->descriptors.sets[i];
+            descriptorWrites[k].dstBinding = k;
+            descriptorWrites[k].dstArrayElement = 0;
+            descriptorWrites[k].descriptorType = (VkDescriptorType)var.type;
+            descriptorWrites[k].descriptorCount = 1;
+            if (var.type == STORAGE_IMAGE) {
+                imageInfos[k].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                imageInfos[k].imageView = var.data.reference ? *((VkImageView*)var.data.value) : (VkImageView)var.data.value;
+                descriptorWrites[k].pImageInfo = &(imageInfos[k]);
+            } else if (var.type == IMAGE_SAMPLER) {
+                VulkanImageSampler* vis = (VulkanImageSampler*)(var.data.value);
+                imageInfos[k].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                imageInfos[k].imageView = vis->image.view;
+                imageInfos[k].sampler = vis->sampler;
+                descriptorWrites[k].pImageInfo = &(imageInfos[k]);
+            } else {
+                bufferInfos[k].buffer = var.data.reference ? *((VkBuffer*)var.data.value) : (VkBuffer)var.data.value;
+                bufferInfos[k].offset = 0;
+                bufferInfos[k].range = VK_WHOLE_SIZE;
+                descriptorWrites[k].pBufferInfo = &(bufferInfos[k]);
+            }
+        }
+        vkUpdateDescriptorSets(RawRendererRef()->vulkan.core.general.interface, vars, descriptorWrites, 0, NULL);
+        EZ_FREE(bufferInfos);
+        EZ_FREE(imageInfos);
+        EZ_FREE(descriptorWrites);
+    }
+}
+
+void RefreshAllShaders() {
+    for (size_t i = 0; i < RawRendererRef()->shaders.contents.size; i++)
+        RefreshShader(i);
 }

@@ -9,8 +9,10 @@ void RenderGraphNativeAdd(RenderGraph* graph, const char* name);
 
 void CompileRenderGraph(RenderGraph* graph);
 
-void RecordRenderGraph(RenderGraph* graph);
+void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command);
 
 void DestroyRenderGraph(RenderGraph* graph);
+
+void PrintRenderGraph(RenderGraph* graph);
 
 #endif

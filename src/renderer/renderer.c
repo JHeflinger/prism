@@ -183,8 +183,20 @@ void Render() {
 
     // compile rendergraph
     RenderGraphNativeAdd(&(g_renderer.graph), "vertex");
+    RenderGraphNativeAdd(&(g_renderer.graph), "centroids");
+    RenderGraphNativeAdd(&(g_renderer.graph), "histogram");
+    RenderGraphNativeAdd(&(g_renderer.graph), "history");
+    RenderGraphNativeAdd(&(g_renderer.graph), "scatter");
+    RenderGraphNativeAdd(&(g_renderer.graph), "leaves");
+    RenderGraphNativeAdd(&(g_renderer.graph), "bvh");
+    RenderGraphNativeAdd(&(g_renderer.graph), "rebind");
+    RenderGraphNativeAdd(&(g_renderer.graph), "default");
     RenderGraphNativeAdd(&(g_renderer.graph), "path");
+    RenderGraphNativeAdd(&(g_renderer.graph), "fluid");
+    RenderGraphNativeAdd(&(g_renderer.graph), "denoise");
     RenderGraphNativeAdd(&(g_renderer.graph), "tonemap");
+    RenderGraphNativeAdd(&(g_renderer.graph), "analyze");
+    RenderGraphNativeAdd(&(g_renderer.graph), "overlay");
     CompileRenderGraph(&(g_renderer.graph));
 
     // update calculated sizes

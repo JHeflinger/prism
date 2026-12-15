@@ -162,7 +162,7 @@ typedef struct {
 	char gpuname[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
 } VulkanGeneral;
 
-typedef struct {
+typedef struct { // TODO: delete
     VkPipeline* pipeline;
     VkPipelineLayout* layout;
 } VulkanPipeline;
@@ -226,8 +226,15 @@ typedef struct {
 DECLARE_ARRLIST(VulkanBoundVariable);
 
 typedef struct {
+    VkPipeline pipeline;
+    VkPipelineLayout layout;
+} VulkanShaderPipe;
+
+typedef struct {
 	char filename[MAX_SHADER_FILE_NAME];
 	ARRLIST_VulkanBoundVariable variables[CPUSWAP_LENGTH];
+    VulkanDescriptors descriptors;
+    VulkanShaderPipe pipe;
 } VulkanShader;
 
 DECLARE_ARRLIST_NAMED(VulkanShaderPtr, VulkanShader*);
@@ -268,6 +275,8 @@ typedef struct {
 
 typedef struct {
     size_t invocations;
+    BOOL push;
+    VulkanPushConstants constants;
 } ShaderPassDetails;
 
 typedef struct {

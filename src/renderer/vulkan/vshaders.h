@@ -3,7 +3,7 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-VulkanShader* GenerateShader(const char* readfile, const char* sourcefile);
+VulkanShader* GenerateShader(const char* readfile, const char* sourcefile); // TODO: this needs to be static and unused by others
 
 void RegisterShader(const char* name, const char* srcpath, const char* compiledpath);
 
@@ -18,5 +18,11 @@ VulkanShader* ShaderRef(size_t handle);
 VulkanShader* FindShaderRef(const char* name);
 
 void UnregisterShaders();
+
+BOOL FindAndRefreshShader(const char* name);
+
+void RefreshShader(size_t handle);
+
+void RefreshAllShaders();
 
 #endif
