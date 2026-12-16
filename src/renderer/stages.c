@@ -188,9 +188,7 @@ void PathtracePipeline() {
         SplatBVHStage();
     }
     PathtraceStage();
-    if (RendererCamera()->config.flags & DENOISE_SHADER_FLAG) {
-        DenoiseStage();
-    }
+    if (RendererCamera()->config.flags & DENOISE_SHADER_FLAG) DenoiseStage();
     TonemapStage();
-    AnalyzeStage();
+    if (!(RendererCamera()->config.flags & HEADLESS_SHADER_FLAG)) AnalyzeStage();
 }
