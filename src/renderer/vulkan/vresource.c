@@ -1,6 +1,5 @@
 #include "vresource.h"
 #include "renderer/vulkan/vshaders.h"
-#include "renderer/vulkan/vupdate.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/renderer.h"
 #include <util/logger.h>
@@ -685,10 +684,7 @@ void OpenResourceUpdates() {
 void CloseResourceUpdates() {
     g_syncer.open = FALSE;
     if (g_syncer.transferring) VUTIL_EndTransferCommands();
-    if (g_syncer.resizing) {
-        RefreshAllShaders();
-        VUPDT_DescriptorSetsAll(RawRendererRef()->vulkan.core.context.descriptors);
-    }
+    if (g_syncer.resizing) RefreshAllShaders();
 }
 
 void FlushTransferBarriers(VkCommandBuffer command) {

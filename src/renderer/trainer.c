@@ -851,7 +851,7 @@ static void BeginCaptureState(GaussianSplatTrainJob* j) {
     SceneCamera* cam = RendererCamera();
     j->saved_camera = *cam;
     j->flags_before = cam->config.flags;
-    cam->config.flags = j->config.capture == TRAINSCENE_CAPTURE_PATHTRACE ? HEADLESS_PIPELINE_FLAGS : 0x1FF;
+    cam->config.flags = j->config.capture == TRAINSCENE_CAPTURE_PATHTRACE ? PATHTRACE_PIPELINE_FLAGS : 0x1FF;
     cam->config.grid = FALSE;
     cam->config.wireframe = FALSE;
     cam->config.async = FALSE;

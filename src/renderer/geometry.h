@@ -39,6 +39,8 @@ BOOL MeshSmoothNormals(size_t mesh, float angle);
 
 BOOL MeshFlatNormals(size_t mesh);
 
+void RecomputeSceneAABB();
+
 void CleanGeometryOperations();
 
 #endif

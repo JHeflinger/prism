@@ -1256,6 +1256,43 @@ BOOL MeshFlatNormals(size_t mesh) {
     return TRUE;
 }
 
+void RecomputeSceneAABB() {
+    Renderer* r = RawRendererRef();
+    if (r->geometry.changes.update_meshes || r->geometry.changes.update_vertices || r->geometry.changes.update_splats) {
+        SETVEC3(r->geometry.bounds.min, FLT_MAX, FLT_MAX, FLT_MAX);
+        SETVEC3(r->geometry.bounds.max, -FLT_MAX, -FLT_MAX, -FLT_MAX);
+        for (size_t i = 0; i < r->geometry.meshes.size; i++) {
+            MeshDescriptor* md = MeshReference(i);
+            if (md->disabled) continue;
+            vec3 center, extents, worldcenter, worldextents, worldmin, worldmax;
+            mat4 transform;
+            mat3 m3;
+            memcpy(transform, md->transform, sizeof(mat4));
+            memcpy(center, md->center, sizeof(vec3));
+            memcpy(extents, md->extents, sizeof(vec3));
+            glm_mat4_mulv3(transform, center, 1.0f, worldcenter);
+            glm_mat4_pick3(transform, m3);
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) m3[r][c] = fabsf(m3[r][c]);
+            worldextents[0] =
+                m3[0][0] * extents[0] +
+                m3[0][1] * extents[1] +
+                m3[0][2] * extents[2];
+            worldextents[1] =
+                m3[1][0] * extents[0] +
+                m3[1][1] * extents[1] +
+                m3[1][2] * extents[2];
+            worldextents[2] =
+                m3[2][0] * extents[0] +
+                m3[2][1] * extents[1] +
+                m3[2][2] * extents[2];
+            glm_vec3_sub(worldcenter, worldextents, worldmin);
+            glm_vec3_add(worldcenter, worldextents, worldmax);
+            glm_vec3_minv(worldmin, r->geometry.bounds.min, r->geometry.bounds.min);
+            glm_vec3_maxv(worldmax, r->geometry.bounds.max, r->geometry.bounds.max);
+        }
+    }
+}
+
 void CleanGeometryOperations() {
     if (!g_geometry.alive) return;
     for (uint32_t b = 0; b < GB_COUNT; b++) tgpu_buffer_destroy(&g_geometry.gpu, &g_geometry.buffers[b]);

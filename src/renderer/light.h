@@ -23,6 +23,8 @@ void UpdateEmissives();
 
 void RefreshEmissives();
 
+void RecreateEmissives();
+
 BOOL DeleteLight(LightID id);
 
 #endif

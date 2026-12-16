@@ -1,10 +1,8 @@
 #include "renderer.h"
 #include "renderer/vulkan/vresource.h"
 #include "renderer/vulkan/vshaders.h"
-#include "renderer/vulkan/vupdate.h"
 #include "renderer/vulkan/vutils.h"
-#include "renderer/vulkan/vclean.h"
-#include "renderer/vulkan/vinit.h"
+#include "renderer/vulkan/vcore.h"
 #include "renderer/geometry.h"
 #include "renderer/overlay.h"
 #include "renderer/trainer.h"
@@ -24,22 +22,221 @@ static Vector2 g_override_resolution = { 0 };
 static float g_rft = 0.0f;
 static BOOL g_renderer_init = FALSE;
 
-static BOOL DenoiseActive() {
-    RendererConfig* cfg = &(RendererCamera()->config);
-    return cfg->denoise &&
-        (cfg->flags & PATHTRACE_SHADER_FLAG) &&
-        (cfg->flags & DENOISE_SHADER_FLAG) &&
-        cfg->debug == DEBUG_NONE;
-}
+static void UpdateNativeUniformBuffers() {
+    // relative mouse coords
+    Rectangle viewport_rec = GetViewportRec();
+    Vector2 renderer_dimensions = g_renderer.dimensions;
+    uint32_t mx = (uint32_t)-1;
+    uint32_t my = (uint32_t)-1;
+    Vector2 mouse = GetMousePosition();
+    if (viewport_rec.width > 0.0f && viewport_rec.height > 0.0f && CheckCollisionPointRec(mouse, viewport_rec)) {
+        float diffw = renderer_dimensions.x / viewport_rec.width;
+        float diffh = renderer_dimensions.y / viewport_rec.height;
+        float slice_w = diffw < diffh ? renderer_dimensions.x : renderer_dimensions.y * (viewport_rec.width / viewport_rec.height);
+        float slice_h = diffh < diffw ? renderer_dimensions.y : renderer_dimensions.x * (viewport_rec.height / viewport_rec.width);
+        float px = (renderer_dimensions.x - slice_w) / 2.0f + ((mouse.x - viewport_rec.x) / viewport_rec.width) * slice_w;
+        float py = (renderer_dimensions.y - slice_h) / 2.0f + ((mouse.y - viewport_rec.y) / viewport_rec.height) * slice_h;
+        if (px >= 0.0f && py >= 0.0f && px < renderer_dimensions.x && py < renderer_dimensions.y) {
+            mx = (uint32_t)px;
+            my = (uint32_t)py;
+        }
+    }
 
-static BOOL PathTraceDebug(DebugConfig debug) {
-    return debug == DEBUG_BOUNCES || debug == DEBUG_SSS_PATH || debug == DEBUG_SSS_COST || debug == DEBUG_VARIANCE || debug == DEBUG_TRANSPORT_VARIANCE;
-}
+    // check for camera reset
+    static SimpleCamera old_camera = { 0 };
+    static PipelineFlags old_flags = 0;
+    static int reset_count = 0;
+    if (old_camera.fov == 0.0f) old_camera = RendererCamera()->core;
+    if (old_flags == 0) old_flags = RendererCamera()->config.flags;
 
-static uint32_t DenoisePasses() {
-    size_t iterations = RendererCamera()->config.denoiseiterations;
-    if (iterations > 10) iterations = 10;
-    return 2u + (uint32_t)iterations;
+    static DebugConfig old_debug = DEBUG_NONE;
+    DebugConfig debug = RendererCamera()->config.debug;
+    if (debug != old_debug) {
+        BOOL passive = (old_debug == DEBUG_NONE || old_debug == DEBUG_VARIANCE || old_debug == DEBUG_TRANSPORT_VARIANCE) &&
+            (debug == DEBUG_NONE || debug == DEBUG_VARIANCE || debug == DEBUG_TRANSPORT_VARIANCE) &&
+            (RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG);
+        if (!passive) RendererCamera()->config.reset = TRUE;
+        old_debug = debug;
+    }
+
+    if (RendererCamera()->config.reset || old_flags != RendererCamera()->config.flags ||
+        memcmp(&old_camera, &(RendererCamera()->core), sizeof(SimpleCamera)) != 0)
+        reset_count = CPUSWAP_LENGTH;
+    RendererCamera()->config.reset = FALSE;
+    old_camera = RendererCamera()->core;
+    old_flags = RendererCamera()->config.flags;
+    BOOL cam_reset = reset_count != 0;
+    if (reset_count > 0) reset_count--;
+    if (cam_reset) g_renderer.stats.accumulation = 0;
+
+    // exact sample count of the image this frame accumulates into, which the variance estimate depends on
+    VarianceStats* vstats = g_renderer.stats.variance;
+    size_t frame = g_renderer.swapchain.index;
+    if (cam_reset)
+        for (size_t i = 0; i < CPUSWAP_LENGTH; i++) vstats[i].samples = 0;
+    if ((RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG))
+        vstats[frame].submitted = cam_reset ? 1 : vstats[frame].submitted + 1;
+    else
+        vstats[frame].submitted = 0;
+
+    // core uniform buffer
+    {
+        size_t denoisepasses = RendererCamera()->config.denoiseiterations;
+        if (denoisepasses > 10) denoisepasses = 10;
+        denoisepasses += 2;
+        BOOL denoiseactive =
+            RendererCamera()->config.denoise &&
+            (RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG) &&
+            (RendererCamera()->config.flags & DENOISE_SHADER_FLAG);
+        UniformBufferObject ubo = { 0 };
+        SimpleCamera camera = RendererCamera()->core;
+        glm_vec3_copy(camera.position, ubo.position);
+        glm_vec3_copy(camera.look, ubo.look);
+        glm_vec3_sub(ubo.look, ubo.position, ubo.look);
+        glm_vec3_copy(camera.up, ubo.up);
+        glm_vec3_normalize(ubo.up);
+        glm_vec3_normalize(ubo.look);
+        CameraUVW(camera, ubo.u, ubo.v, ubo.w);
+        ubo.fov = glm_rad(camera.fov);
+        ubo.width = g_renderer.dimensions.x;
+        ubo.height = g_renderer.dimensions.y;
+        ubo.triangles = g_renderer.geometry.triangles.size;
+        ubo.splats = g_renderer.geometry.splats.size;
+        ubo.viewport[0] = RequestingIgnoreScissor() ? ubo.width : g_renderer.viewport.x;
+        ubo.viewport[1] = RequestingIgnoreScissor() ? ubo.height : g_renderer.viewport.y;
+        ubo.emissives = g_renderer.geometry.emissives.size;
+        ubo.frametime = RenderFrameTime();
+        ubo.seed = rand();
+        ubo.lights = g_renderer.geometry.lights.size;
+        ubo.grid = (uint32_t)RendererCamera()->config.grid;
+        ubo.reset = cam_reset;
+        ubo.samples = (uint32_t)vstats[frame].submitted;
+        ubo.direct = RendererCamera()->config.direct;
+        ubo.whitepoint = RendererCamera()->config.whitepoint*RendererCamera()->config.whitepoint;
+        ubo.gamma = RendererCamera()->config.gamma;
+        ubo.swap = CPUSWAP_LENGTH;
+        ubo.showdof = RendererCamera()->config.showdof;
+        ubo.aperature = camera.aperature;
+        ubo.focus = camera.focus;
+        ubo.ortho = camera.ortho ? 1 : 0;
+        ubo.orthosize = camera.orthosize > 1e-4f ? camera.orthosize : 1e-4f;
+        ubo.normals = RendererCamera()->config.normals;
+        ubo.directonly = RendererCamera()->config.directonly;
+        ubo.scenelighting = RendererCamera()->config.scenelighting;
+        ubo.scenelightingonly = RendererCamera()->config.scenelightingonly;
+        ubo.scenelightshadows = RendererCamera()->config.scenelightshadows;
+        ubo.debugmode = (uint32_t)RendererCamera()->config.debug;
+        ubo.maxbounces = (uint32_t)RendererCamera()->config.maxbounces;
+        ubo.maxsssbounces = (uint32_t)RendererCamera()->config.maxsssbounces;
+        ubo.spectral = (uint32_t)RendererCamera()->config.spectral;
+        ubo.screenspace = (uint32_t)RendererCamera()->config.screenspace;
+        ubo.splatshadows = (uint32_t)RendererCamera()->config.splatshadows;
+        ubo.denoise = (uint32_t)denoiseactive;
+        ubo.denoisepasses = denoisepasses;
+        ubo.denoisecolor = RendererCamera()->config.denoisecolor;
+        ubo.denoisenormal = RendererCamera()->config.denoisenormal;
+        ubo.denoisedepth = RendererCamera()->config.denoisedepth;
+        ubo.splatocclusion = (uint32_t)RendererCamera()->config.splatocclusion;
+        ubo.sssplats = (uint32_t)RendererCamera()->config.gsssenabled;
+        ubo.sssexitlight = (uint32_t)RendererCamera()->config.exitsss;
+        ubo.meshes = (uint32_t)g_renderer.geometry.meshes.size;
+        FindAndWriteUniformBuffer("UniformBufferObject", &ubo, g_renderer.swapchain.index);
+    }
+
+    // overlay uniform buffer
+    {
+        OverlayUniformBufferObject ubo = { 0 };
+        ubo.mouse_x = mx;
+        ubo.mouse_y = my;
+    		ubo.image_width = g_renderer.dimensions.x;
+    		ubo.image_height = g_renderer.dimensions.y;
+        ubo.single_selected_tid = GetSelectedTriangle();
+        ubo.single_selected_vid = GetSelectedVertex();
+        ubo.divisor = RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG ? CPUSWAP_LENGTH : 1;
+        ubo.mode = GetOverlayMode();
+        ubo.wireframe = (uint32_t)RendererCamera()->config.wireframe;
+        ubo.light_base = (uint32_t)(g_renderer.geometry.triangles.size + g_renderer.geometry.splats.size);
+        ubo.light_count = (uint32_t)g_renderer.geometry.lights.size;
+        ubo.single_selected_lid = GetSelectedLight() < g_renderer.geometry.lights.size ? GetSelectedLight() : (uint32_t)-1;
+        ubo.camera_base = ubo.light_base + ubo.light_count;
+        ubo.primary_cid = (uint32_t)PrimaryCameraID();
+        size_t selected_camera = GetSelectedCamera();
+        ubo.single_selected_cid = selected_camera < MAX_CAMERA_GLYPHS ? (uint32_t)selected_camera : (uint32_t)-1;
+        if (ubo.mode == CAMERA_SELECT_MODE) {
+            size_t ncams = NumCameras();
+            if (ncams > MAX_CAMERA_GLYPHS) ncams = MAX_CAMERA_GLYPHS;
+            ubo.camera_count = (uint32_t)ncams;
+            for (size_t i = 0; i < ncams; i++) {
+                SceneCamera* cam = GetCamera(i);
+                vec3 u, v, w;
+                CameraUVW(cam->core, u, v, w);
+                float halffov = glm_rad(cam->core.fov) * 0.5f;
+                if (halffov < 0.05f) halffov = 0.05f;
+                if (halffov > 1.31f) halffov = 1.31f;
+                float aspect = cam->config.resolution.y > 0.0f ? cam->config.resolution.x / cam->config.resolution.y : 1.0f;
+                vec4 glyph[4];
+                glm_vec4(cam->core.position, tanf(halffov), glyph[0]);
+                glm_vec4(u, aspect, glyph[1]);
+                glm_vec4(v, cam->core.ortho ? 1.0f : 0.0f, glyph[2]);
+                glm_vec4(w, 0.0f, glyph[3]);
+                memcpy(&(ubo.camera_glyphs[i * 4]), glyph, sizeof(glyph));
+            }
+        } else {
+            ubo.camera_count = 0;
+        }
+        ubo.hovered_tstart = 1;
+        ubo.hovered_sstart = 1;
+        ubo.selected_tstart = 1;
+        ubo.selected_sstart = 1;
+        size_t hovered = HoveredObject();
+        size_t selected = GetSelectedObject();
+        if (hovered != (size_t)-1) {
+            MeshDescriptor* md = MeshReference(hovered);
+            if (!(md->tend < md->tstart || md->tend == (TriangleID)-1)) {
+                ubo.hovered_tstart = md->tstart;
+                ubo.hovered_tend = md->tend;
+            }
+            if (!(md->send < md->sstart || md->send == (uint32_t)-1)) {
+                ubo.hovered_sstart = NumTriangles() + md->sstart;
+                ubo.hovered_send = NumTriangles() + md->send;
+            }
+        }
+        if (selected != (size_t)-1) {
+            MeshDescriptor* md = MeshReference(selected);
+            if (!(md->tend < md->tstart || md->tend == (TriangleID)-1)) {
+                ubo.selected_tstart = md->tstart;
+                ubo.selected_tend = md->tend;
+            }
+            if (!(md->send < md->sstart || md->send == (uint32_t)-1)) {
+                ubo.selected_sstart = NumTriangles() + md->sstart;
+                ubo.selected_send = NumTriangles() + md->send;
+            }
+        }
+        ubo.weight_bone = (uint32_t)-1;
+        RigWeightOverlay(&ubo.weight_bone, &ubo.weight_tstart, &ubo.weight_tend, &ubo.weight_vstart, &ubo.weight_skinstart);
+        FindAndWriteUniformBuffer("OverlayUniformBufferObject", &ubo, g_renderer.swapchain.index);
+    }
+
+    // geometry uniform buffer
+    {
+        GeometryUniformBufferObject ubo = { 0 };
+        glm_vec3_copy(g_renderer.geometry.bounds.min, ubo.minBB);
+        glm_vec3_copy(g_renderer.geometry.bounds.max, ubo.maxBB);
+        FindAndWriteUniformBuffer("GeometryUniformBufferObject", &ubo, g_renderer.swapchain.index);
+    }
+
+    // simulation uniform buffer
+    {
+        SimulationUniformBufferObject ubo = { 0 };
+        ubo.minBB[0] = -(float)(g_renderer.geometry.fluid.width) * 0.5f;
+        ubo.minBB[1] = -(float)(g_renderer.geometry.fluid.height) * 0.5f;
+        ubo.minBB[2] = -(float)(g_renderer.geometry.fluid.length) * 0.5f;
+        ubo.maxBB[0] = (float)(g_renderer.geometry.fluid.width) * 0.5f;
+        ubo.maxBB[1] = (float)(g_renderer.geometry.fluid.height) * 0.5f;
+        ubo.maxBB[2] = (float)(g_renderer.geometry.fluid.length) * 0.5f;
+        ubo.style = g_renderer.geometry.fluid.style;
+        FindAndWriteUniformBuffer("SimulationUniformBufferObject", &ubo, g_renderer.swapchain.index);
+    }
 }
 
 Renderer* RawRendererRef() {
@@ -101,7 +298,6 @@ BOOL ResizeRenderer(size_t width, size_t height) {
         g_renderer.swapchain.target[i] = LoadRenderTexture(width, height);
         EZ_ASSERT(IsRenderTextureValid(g_renderer.swapchain.target[i]), "Unable to load target texture");
     }
-    VUPDT_DescriptorSetsAll(g_renderer.vulkan.core.context.descriptors);
     RefreshAllShaders();
     SetViewportSlice(width, height);
     RendererCamera()->config.reset = TRUE;
@@ -135,7 +331,7 @@ void InitializeRenderer() {
     g_renderer.pixels = (size_t)g_renderer.dimensions.x * (size_t)g_renderer.dimensions.y;
 
     // initialize vulkan resources
-	BOOL result = VINIT_Vulkan(&(g_renderer.vulkan));
+	BOOL result = InitializeVulkan(&(g_renderer.vulkan));
 	EZ_ASSERT(result, "Failed to initialize vulkan");
 
     // set up cpu swap
@@ -166,7 +362,7 @@ void DestroyRenderer() {
     CleanDeformation();
 
     // destroy vulkan resources
-    VCLEAN_Vulkan(&(g_renderer.vulkan));
+    DestroyVulkan(&(g_renderer.vulkan));
 
     // destroy rendergraph
     DestroyRenderGraph(&(g_renderer.graph));
@@ -199,118 +395,13 @@ void Render() {
         ez_begin_profile(&(g_renderer.stats.profile));
 
         // emissive alias refresh
-        if (g_renderer.geometry.changes.refresh_emissives) {
-            g_renderer.geometry.changes.refresh_emissives = FALSE;
-            ARRLIST_TriangleID_wipe(&(g_renderer.geometry.emissives));
-            for (size_t i = 0; i < g_renderer.geometry.triangles.size; i++)
-                if (MaterialReference(TriangleReference(i)->material)->emission[0] != 0.0f ||
-                    MaterialReference(TriangleReference(i)->material)->emission[1] != 0.0f ||
-                    MaterialReference(TriangleReference(i)->material)->emission[2] != 0.0f)
-                    ARRLIST_TriangleID_add(&(g_renderer.geometry.emissives), i);
-            UpdateEmissives();
-        }
-        if (g_renderer.geometry.changes.update_emissives) {
-            ARRLIST_EmissionAlias_wipe(&(g_renderer.geometry.aliases));
-            float total = 0.0f;
-            size_t ns = 0;
-            size_t nl = 0;
-            float* areas = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(float));
-            float* q = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(float));
-            size_t* small = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(size_t));
-            size_t* large = EZ_ALLOC(g_renderer.geometry.emissives.size, sizeof(size_t));
-            for (size_t i = 0; i < g_renderer.geometry.emissives.size; i++) {
-                Triangle* triangle = TriangleReference(g_renderer.geometry.emissives.data[i]);
-                mat4 transform = { 0 };
-                if (!FindTriangleTransform(g_renderer.geometry.emissives.data[i], transform)) continue;
-                float area = Luminance(g_renderer.geometry.materials.data[triangle->material].emission) * TriangleTransformedArea(VertexReference(triangle->a), VertexReference(triangle->b), VertexReference(triangle->c), transform);
-                total += area;
-                areas[i] = area;
-            }
-            for (size_t i = 0; i < g_renderer.geometry.emissives.size; i++) {
-                EmissionAlias alias = { 0 };
-                alias.pmf = areas[i] / total;
-                q[i] = alias.pmf * (float)(g_renderer.geometry.emissives.size);
-                if (q[i] < 1.0f) small[ns++] = i;
-                else large[nl++] = i;
-                ARRLIST_EmissionAlias_add(&(g_renderer.geometry.aliases), alias);
-            }
-            while (ns && nl) {
-                size_t s = small[--ns];
-                size_t l = large[nl - 1];
-                g_renderer.geometry.aliases.data[s].probability = q[s];
-                g_renderer.geometry.aliases.data[s].alias = (uint32_t)l;
-                q[l] -= 1.0f - q[s];
-                if (q[l] < 1.0f) {
-                    nl--;
-                    small[ns++] = l;
-                }
-            }
-            while (nl) {
-                size_t l = large[--nl];
-                g_renderer.geometry.aliases.data[l].probability = 1.0f;
-                g_renderer.geometry.aliases.data[l].alias = (uint32_t)l;
-            }
-            while (ns) {
-                size_t s = small[--ns];
-                g_renderer.geometry.aliases.data[s].probability = 1.0f;
-                g_renderer.geometry.aliases.data[s].alias = (uint32_t)s;
-            }
-            EZ_FREE(areas);
-            EZ_FREE(q);
-            EZ_FREE(small);
-            EZ_FREE(large);
-        }
+        RecreateEmissives();
 
         // recompute min/max
-        if (g_renderer.geometry.changes.update_meshes || g_renderer.geometry.changes.update_vertices || g_renderer.geometry.changes.update_splats) {
-            SETVEC3(g_renderer.geometry.bounds.min, FLT_MAX, FLT_MAX, FLT_MAX);
-            SETVEC3(g_renderer.geometry.bounds.max, -FLT_MAX, -FLT_MAX, -FLT_MAX);
-            for (size_t i = 0; i < g_renderer.geometry.meshes.size; i++) {
-                MeshDescriptor* md = MeshReference(i);
-                if (md->disabled) continue;
-                vec3 center, extents, worldcenter, worldextents, worldmin, worldmax;
-                mat4 transform;
-                mat3 m3;
-                memcpy(transform, md->transform, sizeof(mat4));
-                memcpy(center, md->center, sizeof(vec3));
-                memcpy(extents, md->extents, sizeof(vec3));
-                glm_mat4_mulv3(transform, center, 1.0f, worldcenter);
-                glm_mat4_pick3(transform, m3);
-                for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) m3[r][c] = fabsf(m3[r][c]);
-                worldextents[0] =
-                    m3[0][0] * extents[0] +
-                    m3[0][1] * extents[1] +
-                    m3[0][2] * extents[2];
-                worldextents[1] =
-                    m3[1][0] * extents[0] +
-                    m3[1][1] * extents[1] +
-                    m3[1][2] * extents[2];
-                worldextents[2] =
-                    m3[2][0] * extents[0] +
-                    m3[2][1] * extents[1] +
-                    m3[2][2] * extents[2];
-                glm_vec3_sub(worldcenter, worldextents, worldmin);
-                glm_vec3_add(worldcenter, worldextents, worldmax);
-                glm_vec3_minv(worldmin, g_renderer.geometry.bounds.min, g_renderer.geometry.bounds.min);
-                glm_vec3_maxv(worldmax, g_renderer.geometry.bounds.max, g_renderer.geometry.bounds.max);
-            }
-        }
+        RecomputeSceneAABB();
 
         // pack and update textures
-        if (TexturesNeedUpdate()) {
-            PackTextures();
-            size_t bytes = g_renderer.geometry.textures.size * sizeof(uint32_t);
-            VkPhysicalDeviceProperties props = { 0 };
-            vkGetPhysicalDeviceProperties(g_renderer.vulkan.core.general.gpu, &props);
-            if (bytes > props.limits.maxStorageBufferRange) {
-                logerror("Textures need %zu MB of GPU memory, but this GPU can bind at most %u MB in one buffer - textures are disabled until some are removed or downsized",
-                    bytes >> 20, props.limits.maxStorageBufferRange >> 20);
-                ARRLIST_uint32_t_clear(&g_renderer.geometry.textures);
-                ARRLIST_uint32_t_zero(&g_renderer.geometry.textures, 1);
-                bytes = sizeof(uint32_t);
-            }
-            RendererCamera()->config.reset = TRUE;
-        }
+        RepackTexturesIfNeeded();
 
         // open resource updates
         OpenResourceUpdates();
@@ -322,215 +413,7 @@ void Render() {
         CloseResourceUpdates();
 
         // update uniform buffers
-        {
-        	// relative mouse coords
-            Rectangle viewport_rec = GetViewportRec();
-            Vector2 renderer_dimensions = g_renderer.dimensions;
-            uint32_t mx = (uint32_t)-1;
-            uint32_t my = (uint32_t)-1;
-            Vector2 mouse = GetMousePosition();
-            if (viewport_rec.width > 0.0f && viewport_rec.height > 0.0f && CheckCollisionPointRec(mouse, viewport_rec)) {
-                float diffw = renderer_dimensions.x / viewport_rec.width;
-                float diffh = renderer_dimensions.y / viewport_rec.height;
-                float slice_w = diffw < diffh ? renderer_dimensions.x : renderer_dimensions.y * (viewport_rec.width / viewport_rec.height);
-                float slice_h = diffh < diffw ? renderer_dimensions.y : renderer_dimensions.x * (viewport_rec.height / viewport_rec.width);
-                float px = (renderer_dimensions.x - slice_w) / 2.0f + ((mouse.x - viewport_rec.x) / viewport_rec.width) * slice_w;
-                float py = (renderer_dimensions.y - slice_h) / 2.0f + ((mouse.y - viewport_rec.y) / viewport_rec.height) * slice_h;
-                if (px >= 0.0f && py >= 0.0f && px < renderer_dimensions.x && py < renderer_dimensions.y) {
-                    mx = (uint32_t)px;
-                    my = (uint32_t)py;
-                }
-            }
-
-            // check for camera reset
-            static SimpleCamera old_camera = { 0 };
-            static PipelineFlags old_flags = 0;
-            static int reset_count = 0;
-            if (old_camera.fov == 0.0f) old_camera = RendererCamera()->core;
-            if (old_flags == 0) old_flags = RendererCamera()->config.flags;
-
-            static DebugConfig old_debug = DEBUG_NONE;
-            DebugConfig debug = RendererCamera()->config.debug;
-            if (debug != old_debug) {
-                BOOL passive = (old_debug == DEBUG_NONE || old_debug == DEBUG_VARIANCE || old_debug == DEBUG_TRANSPORT_VARIANCE) &&
-                    (debug == DEBUG_NONE || debug == DEBUG_VARIANCE || debug == DEBUG_TRANSPORT_VARIANCE) &&
-                    (RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG);
-                if (!passive) RendererCamera()->config.reset = TRUE;
-                old_debug = debug;
-            }
-
-            if (RendererCamera()->config.reset || old_flags != RendererCamera()->config.flags ||
-                memcmp(&old_camera, &(RendererCamera()->core), sizeof(SimpleCamera)) != 0)
-                reset_count = CPUSWAP_LENGTH;
-            RendererCamera()->config.reset = FALSE;
-            old_camera = RendererCamera()->core;
-            old_flags = RendererCamera()->config.flags;
-            BOOL cam_reset = reset_count != 0;
-            if (reset_count > 0) reset_count--;
-            if (cam_reset) g_renderer.stats.accumulation = 0;
-
-            // exact sample count of the image this frame accumulates into, which the variance estimate depends on
-            VarianceStats* vstats = g_renderer.stats.variance;
-            size_t frame = g_renderer.swapchain.index;
-            if (cam_reset)
-                for (size_t i = 0; i < CPUSWAP_LENGTH; i++) vstats[i].samples = 0;
-            if ((RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG) || PathTraceDebug(debug))
-                vstats[frame].submitted = cam_reset ? 1 : vstats[frame].submitted + 1;
-            else
-                vstats[frame].submitted = 0;
-
-            // core uniform buffer
-            {
-                UniformBufferObject ubo = { 0 };
-                SimpleCamera camera = RendererCamera()->core;
-                glm_vec3_copy(camera.position, ubo.position);
-                glm_vec3_copy(camera.look, ubo.look);
-                glm_vec3_sub(ubo.look, ubo.position, ubo.look);
-                glm_vec3_copy(camera.up, ubo.up);
-                glm_vec3_normalize(ubo.up);
-                glm_vec3_normalize(ubo.look);
-                CameraUVW(camera, ubo.u, ubo.v, ubo.w);
-                ubo.fov = glm_rad(camera.fov);
-                ubo.width = g_renderer.dimensions.x;
-                ubo.height = g_renderer.dimensions.y;
-                ubo.triangles = g_renderer.geometry.triangles.size;
-                ubo.splats = g_renderer.geometry.splats.size;
-                ubo.viewport[0] = RequestingIgnoreScissor() ? ubo.width : g_renderer.viewport.x;
-                ubo.viewport[1] = RequestingIgnoreScissor() ? ubo.height : g_renderer.viewport.y;
-                ubo.emissives = g_renderer.geometry.emissives.size;
-                ubo.frametime = RenderFrameTime();
-                ubo.seed = rand();
-                ubo.lights = g_renderer.geometry.lights.size;
-                ubo.grid = (uint32_t)RendererCamera()->config.grid;
-                ubo.reset = cam_reset;
-                ubo.samples = (uint32_t)vstats[frame].submitted;
-                ubo.direct = RendererCamera()->config.direct;
-                ubo.whitepoint = RendererCamera()->config.whitepoint*RendererCamera()->config.whitepoint;
-                ubo.gamma = RendererCamera()->config.gamma;
-                ubo.swap = CPUSWAP_LENGTH;
-                ubo.showdof = RendererCamera()->config.showdof;
-                ubo.aperature = camera.aperature;
-                ubo.focus = camera.focus;
-                ubo.ortho = camera.ortho ? 1 : 0;
-                ubo.orthosize = camera.orthosize > 1e-4f ? camera.orthosize : 1e-4f;
-                ubo.normals = RendererCamera()->config.normals;
-                ubo.directonly = RendererCamera()->config.directonly;
-                ubo.scenelighting = RendererCamera()->config.scenelighting;
-                ubo.scenelightingonly = RendererCamera()->config.scenelightingonly;
-                ubo.scenelightshadows = RendererCamera()->config.scenelightshadows;
-                ubo.debugmode = (uint32_t)RendererCamera()->config.debug;
-                ubo.maxbounces = (uint32_t)RendererCamera()->config.maxbounces;
-                ubo.maxsssbounces = (uint32_t)RendererCamera()->config.maxsssbounces;
-                ubo.spectral = (uint32_t)RendererCamera()->config.spectral;
-                ubo.screenspace = (uint32_t)RendererCamera()->config.screenspace;
-                ubo.splatshadows = (uint32_t)RendererCamera()->config.splatshadows;
-                ubo.denoise = (uint32_t)DenoiseActive();
-                ubo.denoisepasses = DenoisePasses();
-                ubo.denoisecolor = RendererCamera()->config.denoisecolor;
-                ubo.denoisenormal = RendererCamera()->config.denoisenormal;
-                ubo.denoisedepth = RendererCamera()->config.denoisedepth;
-                ubo.splatocclusion = (uint32_t)RendererCamera()->config.splatocclusion;
-                ubo.sssplats = (uint32_t)RendererCamera()->config.gsssenabled;
-                ubo.sssexitlight = (uint32_t)RendererCamera()->config.exitsss;
-                ubo.meshes = (uint32_t)g_renderer.geometry.meshes.size;
-                FindAndWriteUniformBuffer("UniformBufferObject", &ubo, g_renderer.swapchain.index);
-            }
-
-            // overlay uniform buffer
-            {
-                OverlayUniformBufferObject ubo = { 0 };
-                ubo.mouse_x = mx;
-                ubo.mouse_y = my;
-        		ubo.image_width = g_renderer.dimensions.x;
-        		ubo.image_height = g_renderer.dimensions.y;
-                ubo.single_selected_tid = GetSelectedTriangle();
-                ubo.single_selected_vid = GetSelectedVertex();
-                ubo.divisor = RendererCamera()->config.flags & PATHTRACE_SHADER_FLAG ? CPUSWAP_LENGTH : 1;
-                ubo.mode = GetOverlayMode();
-                ubo.wireframe = (uint32_t)RendererCamera()->config.wireframe;
-                ubo.light_base = (uint32_t)(g_renderer.geometry.triangles.size + g_renderer.geometry.splats.size);
-                ubo.light_count = (uint32_t)g_renderer.geometry.lights.size;
-                ubo.single_selected_lid = GetSelectedLight() < g_renderer.geometry.lights.size ? GetSelectedLight() : (uint32_t)-1;
-                ubo.camera_base = ubo.light_base + ubo.light_count;
-                ubo.primary_cid = (uint32_t)PrimaryCameraID();
-                size_t selected_camera = GetSelectedCamera();
-                ubo.single_selected_cid = selected_camera < MAX_CAMERA_GLYPHS ? (uint32_t)selected_camera : (uint32_t)-1;
-                if (ubo.mode == CAMERA_SELECT_MODE) {
-                    size_t ncams = NumCameras();
-                    if (ncams > MAX_CAMERA_GLYPHS) ncams = MAX_CAMERA_GLYPHS;
-                    ubo.camera_count = (uint32_t)ncams;
-                    for (size_t i = 0; i < ncams; i++) {
-                        SceneCamera* cam = GetCamera(i);
-                        vec3 u, v, w;
-                        CameraUVW(cam->core, u, v, w);
-                        float halffov = glm_rad(cam->core.fov) * 0.5f;
-                        if (halffov < 0.05f) halffov = 0.05f;
-                        if (halffov > 1.31f) halffov = 1.31f;
-                        float aspect = cam->config.resolution.y > 0.0f ? cam->config.resolution.x / cam->config.resolution.y : 1.0f;
-                        vec4 glyph[4];
-                        glm_vec4(cam->core.position, tanf(halffov), glyph[0]);
-                        glm_vec4(u, aspect, glyph[1]);
-                        glm_vec4(v, cam->core.ortho ? 1.0f : 0.0f, glyph[2]);
-                        glm_vec4(w, 0.0f, glyph[3]);
-                        memcpy(&(ubo.camera_glyphs[i * 4]), glyph, sizeof(glyph));
-                    }
-                } else {
-                    ubo.camera_count = 0;
-                }
-                ubo.hovered_tstart = 1;
-                ubo.hovered_sstart = 1;
-                ubo.selected_tstart = 1;
-                ubo.selected_sstart = 1;
-                size_t hovered = HoveredObject();
-                size_t selected = GetSelectedObject();
-                if (hovered != (size_t)-1) {
-                    MeshDescriptor* md = MeshReference(hovered);
-                    if (!(md->tend < md->tstart || md->tend == (TriangleID)-1)) {
-                        ubo.hovered_tstart = md->tstart;
-                        ubo.hovered_tend = md->tend;
-                    }
-                    if (!(md->send < md->sstart || md->send == (uint32_t)-1)) {
-                        ubo.hovered_sstart = NumTriangles() + md->sstart;
-                        ubo.hovered_send = NumTriangles() + md->send;
-                    }
-                }
-                if (selected != (size_t)-1) {
-                    MeshDescriptor* md = MeshReference(selected);
-                    if (!(md->tend < md->tstart || md->tend == (TriangleID)-1)) {
-                        ubo.selected_tstart = md->tstart;
-                        ubo.selected_tend = md->tend;
-                    }
-                    if (!(md->send < md->sstart || md->send == (uint32_t)-1)) {
-                        ubo.selected_sstart = NumTriangles() + md->sstart;
-                        ubo.selected_send = NumTriangles() + md->send;
-                    }
-                }
-                ubo.weight_bone = (uint32_t)-1;
-                RigWeightOverlay(&ubo.weight_bone, &ubo.weight_tstart, &ubo.weight_tend, &ubo.weight_vstart, &ubo.weight_skinstart);
-                FindAndWriteUniformBuffer("OverlayUniformBufferObject", &ubo, g_renderer.swapchain.index);
-            }
-
-            // geometry uniform buffer
-            {
-                GeometryUniformBufferObject ubo = { 0 };
-                glm_vec3_copy(g_renderer.geometry.bounds.min, ubo.minBB);
-                glm_vec3_copy(g_renderer.geometry.bounds.max, ubo.maxBB);
-                FindAndWriteUniformBuffer("GeometryUniformBufferObject", &ubo, g_renderer.swapchain.index);
-            }
-
-            // simulation uniform buffer
-            {
-                SimulationUniformBufferObject ubo = { 0 };
-                ubo.minBB[0] = -(float)(g_renderer.geometry.fluid.width) * 0.5f;
-                ubo.minBB[1] = -(float)(g_renderer.geometry.fluid.height) * 0.5f;
-                ubo.minBB[2] = -(float)(g_renderer.geometry.fluid.length) * 0.5f;
-                ubo.maxBB[0] = (float)(g_renderer.geometry.fluid.width) * 0.5f;
-                ubo.maxBB[1] = (float)(g_renderer.geometry.fluid.height) * 0.5f;
-                ubo.maxBB[2] = (float)(g_renderer.geometry.fluid.length) * 0.5f;
-                ubo.style = g_renderer.geometry.fluid.style;
-                FindAndWriteUniformBuffer("SimulationUniformBufferObject", &ubo, g_renderer.swapchain.index);
-            }
-        }
+        UpdateNativeUniformBuffers();
 
         // reset renderer frame time
         g_rft = 0.0f;

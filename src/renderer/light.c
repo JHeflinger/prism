@@ -1,5 +1,6 @@
 #include "light.h"
 #include "renderer/renderer.h"
+#include "renderer/rmath.h"
 #include "ui/panels/edit.h"
 #include <util/logger.h>
 
@@ -64,6 +65,71 @@ void UpdateEmissives() {
 void RefreshEmissives() {
     Geometry* geo = RendererGeometry();
     geo->changes.refresh_emissives = TRUE;
+}
+
+void RecreateEmissives() {
+    Renderer* r = RawRendererRef();
+    if (r->geometry.changes.refresh_emissives) {
+        r->geometry.changes.refresh_emissives = FALSE;
+        ARRLIST_TriangleID_wipe(&(r->geometry.emissives));
+        for (size_t i = 0; i < r->geometry.triangles.size; i++)
+            if (MaterialReference(TriangleReference(i)->material)->emission[0] != 0.0f ||
+                MaterialReference(TriangleReference(i)->material)->emission[1] != 0.0f ||
+                MaterialReference(TriangleReference(i)->material)->emission[2] != 0.0f)
+                ARRLIST_TriangleID_add(&(r->geometry.emissives), i);
+        UpdateEmissives();
+    }
+    if (r->geometry.changes.update_emissives) {
+        ARRLIST_EmissionAlias_wipe(&(r->geometry.aliases));
+        float total = 0.0f;
+        size_t ns = 0;
+        size_t nl = 0;
+        float* areas = EZ_ALLOC(r->geometry.emissives.size, sizeof(float));
+        float* q = EZ_ALLOC(r->geometry.emissives.size, sizeof(float));
+        size_t* small = EZ_ALLOC(r->geometry.emissives.size, sizeof(size_t));
+        size_t* large = EZ_ALLOC(r->geometry.emissives.size, sizeof(size_t));
+        for (size_t i = 0; i < r->geometry.emissives.size; i++) {
+            Triangle* triangle = TriangleReference(r->geometry.emissives.data[i]);
+            mat4 transform = { 0 };
+            if (!FindTriangleTransform(r->geometry.emissives.data[i], transform)) continue;
+            float area = Luminance(r->geometry.materials.data[triangle->material].emission) * TriangleTransformedArea(VertexReference(triangle->a), VertexReference(triangle->b), VertexReference(triangle->c), transform);
+            total += area;
+            areas[i] = area;
+        }
+        for (size_t i = 0; i < r->geometry.emissives.size; i++) {
+            EmissionAlias alias = { 0 };
+            alias.pmf = areas[i] / total;
+            q[i] = alias.pmf * (float)(r->geometry.emissives.size);
+            if (q[i] < 1.0f) small[ns++] = i;
+            else large[nl++] = i;
+            ARRLIST_EmissionAlias_add(&(r->geometry.aliases), alias);
+        }
+        while (ns && nl) {
+            size_t s = small[--ns];
+            size_t l = large[nl - 1];
+            r->geometry.aliases.data[s].probability = q[s];
+            r->geometry.aliases.data[s].alias = (uint32_t)l;
+            q[l] -= 1.0f - q[s];
+            if (q[l] < 1.0f) {
+                nl--;
+                small[ns++] = l;
+            }
+        }
+        while (nl) {
+            size_t l = large[--nl];
+            r->geometry.aliases.data[l].probability = 1.0f;
+            r->geometry.aliases.data[l].alias = (uint32_t)l;
+        }
+        while (ns) {
+            size_t s = small[--ns];
+            r->geometry.aliases.data[s].probability = 1.0f;
+            r->geometry.aliases.data[s].alias = (uint32_t)s;
+        }
+        EZ_FREE(areas);
+        EZ_FREE(q);
+        EZ_FREE(small);
+        EZ_FREE(large);
+    }
 }
 
 BOOL DeleteLight(LightID id) {

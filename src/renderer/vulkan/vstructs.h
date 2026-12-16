@@ -162,11 +162,6 @@ typedef struct {
 	char gpuname[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
 } VulkanGeneral;
 
-typedef struct { // TODO: delete
-    VkPipeline* pipeline;
-    VkPipelineLayout* layout;
-} VulkanPipeline;
-
 typedef struct {
     VkCommandPool pool;
     VkCommandBuffer commands[CPUSWAP_LENGTH];
@@ -185,11 +180,6 @@ typedef struct {
     VkSemaphore semaphore;
     uint64_t signal;
 } VulkanScheduler;
-
-typedef struct {
-    VulkanPipeline pipeline;
-    VulkanDescriptors* descriptors;
-} VulkanRenderContext;
 
 typedef struct {
     VulkanImage image;
@@ -241,8 +231,6 @@ DECLARE_ARRLIST_NAMED(VulkanShaderPtr, VulkanShader*);
 
 typedef struct {
     VulkanGeneral general;
-	ARRLIST_VulkanShaderPtr shaders;
-    VulkanRenderContext context;
     VulkanScheduler scheduler;
     VulkanTransfer transfer;
 } VulkanCore;

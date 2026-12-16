@@ -661,6 +661,24 @@ BOOL CheckAndResolveTextureUpdate(BOOL resolve) {
     return TexturesNeedUpdate();
 }
 
+void RepackTexturesIfNeeded() {
+    Renderer* r = RawRendererRef();
+    if (TexturesNeedUpdate()) {
+        PackTextures();
+        size_t bytes = r->geometry.textures.size * sizeof(uint32_t);
+        VkPhysicalDeviceProperties props = { 0 };
+        vkGetPhysicalDeviceProperties(r->vulkan.core.general.gpu, &props);
+        if (bytes > props.limits.maxStorageBufferRange) {
+            logerror("Textures need %zu MB of GPU memory, but this GPU can bind at most %u MB in one buffer - textures are disabled until some are removed or downsized",
+                bytes >> 20, props.limits.maxStorageBufferRange >> 20);
+            ARRLIST_uint32_t_clear(&r->geometry.textures);
+            ARRLIST_uint32_t_zero(&r->geometry.textures, 1);
+            bytes = sizeof(uint32_t);
+        }
+        RendererCamera()->config.reset = TRUE;
+    }
+}
+
 char** MipFilterLabels() {
     return g_mipfilter_labels;
 }

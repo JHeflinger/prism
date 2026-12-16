@@ -1,13 +1,12 @@
-#include "vinit.h"
+#include "vcore.h"
 #include "renderer/vulkan/vresource.h"
-#include "renderer/vulkan/vutils.h"
-#include "renderer/vulkan/vupdate.h"
 #include "renderer/vulkan/vshaders.h"
+#include "renderer/vulkan/vutils.h"
 #include "renderer/renderer.h"
-#include <GLFW/glfw3.h>
 #include <util/logger.h>
+#include <GLFW/glfw3.h>
 
-BOOL VINIT_Resources() {
+static BOOL CreateVulkanResources() {
     // register resources
     RegisterUniformBuffer("UniformBufferObject", sizeof(UniformBufferObject));
     RegisterUniformBuffer("OverlayUniformBufferObject", sizeof(OverlayUniformBufferObject));
@@ -141,56 +140,7 @@ BOOL VINIT_Resources() {
     return TRUE;
 }
 
-BOOL VINIT_Shaders(ARRLIST_VulkanShaderPtr* shaders) {
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/vertex.comp",
-        "shaders/vertex.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/centroids.comp",
-        "shaders/centroids.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/histogram.comp",
-        "shaders/histogram.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/history.comp",
-        "shaders/history.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/scatter.comp",
-        "shaders/scatter.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/leaves.comp",
-        "shaders/leaves.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/bvh.comp",
-        "shaders/bvh.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/rebind.comp",
-        "shaders/rebind.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/default.comp",
-        "shaders/default.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/path.comp",
-        "shaders/path.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/fluid.comp",
-        "shaders/fluid.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/denoise.comp",
-        "shaders/denoise.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/tonemap.comp",
-        "shaders/tonemap.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/analyze.comp",
-        "shaders/analyze.comp.spv"));
-	ARRLIST_VulkanShaderPtr_add(shaders, GenerateShader(
-        "expanded/overlay.comp",
-        "shaders/overlay.comp.spv"));
-	return TRUE;
-}
-
-BOOL VINIT_Queue(VkQueue* queue) {
+static BOOL CreateVulkanQueue(VkQueue* queue) {
 	VulkanFamilyGroup families = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
     vkGetDeviceQueue(
 		RawRendererRef()->vulkan.core.general.interface,
@@ -200,7 +150,7 @@ BOOL VINIT_Queue(VkQueue* queue) {
     return TRUE;
 }
 
-BOOL VINIT_Commands(VulkanCommands* commands) {
+static BOOL CreateVulkanCommands(VulkanCommands* commands) {
 	// create command pool
     VulkanFamilyGroup queueFamilyIndices = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
     VkCommandPoolCreateInfo poolInfo = { 0 };
@@ -233,7 +183,7 @@ BOOL VINIT_Commands(VulkanCommands* commands) {
     return TRUE;
 }
 
-BOOL VINIT_Syncro(VulkanSyncro* syncro) {
+static BOOL CreateVulkanSyncro(VulkanSyncro* syncro) {
 	for (int i = 0; i < CPUSWAP_LENGTH; i++) {
         VkFenceCreateInfo fenceInfo = { 0 };
         fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
@@ -249,133 +199,15 @@ BOOL VINIT_Syncro(VulkanSyncro* syncro) {
 	return TRUE;
 }
 
-BOOL VINIT_Descriptors(VulkanDescriptors* descriptors) {
-    size_t num_shaders = RawRendererRef()->vulkan.core.shaders.size;
-    for (size_t i = 0; i < num_shaders; i++) {
-        VulkanShader* shader = RawRendererRef()->vulkan.core.shaders.data[i];
-        size_t vars = shader->variables[0].size;
-        VkDescriptorPoolSize* poolSizes = EZ_ALLOC(vars, sizeof(VkDescriptorPoolSize));
-        VkDescriptorSetLayoutBinding* bindings = EZ_ALLOC(vars, sizeof(VkDescriptorSetLayoutBinding));
-        for (size_t j = 0; j < vars; j++) {
-            bindings[j].binding = j;
-            bindings[j].descriptorType = (VkDescriptorType)(shader->variables[0].data[j].type);
-            bindings[j].descriptorCount = 1;
-            bindings[j].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
-            poolSizes[j].type = (VkDescriptorType)(shader->variables[0].data[j].type);
-            poolSizes[j].descriptorCount = CPUSWAP_LENGTH;
-        }
-        VkDescriptorSetLayoutCreateInfo layoutInfo = { 0 };
-        layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        layoutInfo.bindingCount = vars;
-        layoutInfo.pBindings = bindings;
-        VkResult result = vkCreateDescriptorSetLayout(
-            RawRendererRef()->vulkan.core.general.interface,
-            &layoutInfo, NULL, &(descriptors[i].layout));
-        if (result != VK_SUCCESS) {
-            EZ_FATAL("Failed to create descriptor set layout!");
-            return FALSE;
-        }
-        VkDescriptorPoolCreateInfo poolInfo = { 0 };
-        poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-        poolInfo.poolSizeCount = vars;
-        poolInfo.pPoolSizes = poolSizes;
-        poolInfo.maxSets = CPUSWAP_LENGTH;
-        result = vkCreateDescriptorPool(
-            RawRendererRef()->vulkan.core.general.interface,
-            &poolInfo, NULL, &(descriptors[i].pool));
-        if (result != VK_SUCCESS) {
-            EZ_FATAL("Failed to create descriptor pool!");
-            return FALSE;
-        }
-        VkDescriptorSetLayout layouts[CPUSWAP_LENGTH];
-        for (size_t k = 0; k < CPUSWAP_LENGTH; k++) layouts[k] = descriptors[i].layout;
-        VkDescriptorSetAllocateInfo allocInfo = { 0 };
-        allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-        allocInfo.descriptorPool = descriptors[i].pool;
-        allocInfo.descriptorSetCount = CPUSWAP_LENGTH;
-        allocInfo.pSetLayouts = layouts;
-        result = vkAllocateDescriptorSets(
-            RawRendererRef()->vulkan.core.general.interface,
-            &allocInfo, descriptors[i].sets);
-        if (result != VK_SUCCESS) {
-            EZ_FATAL("Failed to create descriptor sets!");
-            return FALSE;
-        }
-        EZ_FREE(poolSizes);
-        EZ_FREE(bindings);
-    }
-    VUPDT_DescriptorSetsAll(descriptors);
-    return TRUE;
-}
-
-BOOL VINIT_Pipeline(VulkanPipeline* pipeline) {
-    pipeline->pipeline = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VkPipeline));
-    pipeline->layout = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VkPipelineLayout));
-    size_t num_shaders = RawRendererRef()->vulkan.core.shaders.size;
-    VkShaderModule* shadermodules = EZ_ALLOC(num_shaders, sizeof(VkShaderModule));
-    VkComputePipelineCreateInfo* pipelineInfos = EZ_ALLOC(num_shaders, sizeof(VkComputePipelineCreateInfo));
-    for (size_t i = 0; i < num_shaders; i++) {
-        VulkanShader* shader = RawRendererRef()->vulkan.core.shaders.data[i];
-        ez_File* shadercode = ez_load_file(shader->filename);
-        shadermodules[i] = VUTIL_CreateShader(shadercode);
-        ez_free_file(shadercode);
-
-        VkPipelineShaderStageCreateInfo createInfo = { 0 };
-        createInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        createInfo.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-        createInfo.module = shadermodules[i];
-        createInfo.pName = "main";
-
-        VkPushConstantRange pushRange = { 0 };
-        pushRange.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
-        pushRange.offset = 0;
-        pushRange.size = sizeof(VulkanPushConstants);
-
-        VkPipelineLayoutCreateInfo layoutInfo = { 0 };
-        layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        layoutInfo.setLayoutCount = 1;
-        layoutInfo.pSetLayouts = &(RawRendererRef()->vulkan.core.context.descriptors[i].layout);
-        layoutInfo.pushConstantRangeCount = 1;
-        layoutInfo.pPushConstantRanges = &pushRange;
-
-        VkResult result = vkCreatePipelineLayout(
-            RawRendererRef()->vulkan.core.general.interface,
-            &(layoutInfo), NULL, &(pipeline->layout[i]));
-        if (result != VK_SUCCESS) {
-            EZ_FATAL("Failed to create pipeline layout!");
-            return FALSE;
-        }
-
-        pipelineInfos[i].sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
-        pipelineInfos[i].layout = pipeline->layout[i];
-        pipelineInfos[i].stage = createInfo;
-    }
-
-    VkResult result = vkCreateComputePipelines(
-        RawRendererRef()->vulkan.core.general.interface,
-        VK_NULL_HANDLE, num_shaders, pipelineInfos, NULL, pipeline->pipeline);
-    if (result != VK_SUCCESS) {
-        EZ_FATAL("Failed to create pipeline!");
-        return FALSE;
-    }
-
-    for (size_t i = 0; i < num_shaders; i++)
-	    vkDestroyShaderModule(RawRendererRef()->vulkan.core.general.interface, shadermodules[i], NULL);
-    EZ_FREE(shadermodules);
-    EZ_FREE(pipelineInfos);
-
-    return TRUE;
-}
-
-BOOL VINIT_Scheduler(VulkanScheduler* scheduler) {
+static BOOL CreateVulkanScheduler(VulkanScheduler* scheduler) {
 	// create syncro
-	if (!VINIT_Syncro(&(scheduler->syncro))) return FALSE;
+	if (!CreateVulkanSyncro(&(scheduler->syncro))) return FALSE;
 
 	// create commands
-	if (!VINIT_Commands(&(scheduler->commands))) return FALSE;
+	if (!CreateVulkanCommands(&(scheduler->commands))) return FALSE;
 
 	// create queue
-	if (!VINIT_Queue(&(scheduler->queue))) return FALSE;
+	if (!CreateVulkanQueue(&(scheduler->queue))) return FALSE;
 
     // create semaphore
     VkSemaphoreTypeCreateInfo typeInfo = { 0 };
@@ -391,7 +223,7 @@ BOOL VINIT_Scheduler(VulkanScheduler* scheduler) {
     return TRUE;
 }
 
-BOOL VINIT_Transfer(VulkanTransfer* transfer) {
+static BOOL CreateVulkanTransfer(VulkanTransfer* transfer) {
     VulkanFamilyGroup families = VUTIL_FindQueueFamilies(RawRendererRef()->vulkan.core.general.gpu);
     vkGetDeviceQueue(RawRendererRef()->vulkan.core.general.interface, families.transfer.value, 0, &transfer->queue);
     VkCommandPoolCreateInfo pi = { 0 };
@@ -429,14 +261,7 @@ BOOL VINIT_Transfer(VulkanTransfer* transfer) {
     return TRUE;
 }
 
-BOOL VINIT_RenderContext(VulkanRenderContext* context) {
-    context->descriptors = EZ_ALLOC(RawRendererRef()->vulkan.core.shaders.size, sizeof(VulkanDescriptors));
-	if (!VINIT_Descriptors(context->descriptors)) return FALSE;
-	if (!VINIT_Pipeline(&(context->pipeline))) return FALSE;
-    return TRUE;
-}
-
-BOOL VINIT_General(VulkanGeneral* general) {
+static BOOL CreateVulkanGeneral(VulkanGeneral* general) {
 	// error check for validation layer support
     if (ENABLE_VK_VALIDATION_LAYERS && !VUTIL_CheckValidationLayerSupport()) {
 		logwarn("Requested validation layers are not available");
@@ -578,7 +403,7 @@ BOOL VINIT_General(VulkanGeneral* general) {
     return TRUE;
 }
 
-BOOL VINIT_Metadata(VulkanMetadata* metadata) {
+static BOOL CreateVulkanMetadata(VulkanMetadata* metadata) {
 	// set up validation layers
     ARRLIST_StaticString_add(&(metadata->validation), "VK_LAYER_KHRONOS_validation");
 
@@ -590,18 +415,41 @@ BOOL VINIT_Metadata(VulkanMetadata* metadata) {
     return TRUE;
 }
 
-BOOL VINIT_Core(VulkanCore* core) {
-	if (!VINIT_General(&(core->general))) return FALSE;
-    if (!VINIT_Transfer(&(core->transfer))) return FALSE;
-	if (!VINIT_Scheduler(&(core->scheduler))) return FALSE;
-    if (!VINIT_Resources()) return FALSE;
-	if (!VINIT_Shaders(&(core->shaders))) return FALSE;
-	if (!VINIT_RenderContext(&(core->context))) return FALSE;
+static BOOL CreateVulkanCore(VulkanCore* core) {
+	if (!CreateVulkanGeneral(&(core->general))) return FALSE;
+    if (!CreateVulkanTransfer(&(core->transfer))) return FALSE;
+	if (!CreateVulkanScheduler(&(core->scheduler))) return FALSE;
+    if (!CreateVulkanResources()) return FALSE;
     return TRUE;
 }
 
-BOOL VINIT_Vulkan(VulkanObject* vulkan) {
-	if (!VINIT_Metadata(&(vulkan->metadata))) return FALSE;
-	if (!VINIT_Core(&(vulkan->core))) return FALSE;
+BOOL InitializeVulkan(VulkanObject* vulkan) {
+	if (!CreateVulkanMetadata(&(vulkan->metadata))) return FALSE;
+	if (!CreateVulkanCore(&(vulkan->core))) return FALSE;
     return TRUE;
+}
+
+void DestroyVulkan(VulkanObject* vulkan) {
+    vkDeviceWaitIdle(vulkan->core.general.interface);
+    ARRLIST_StaticString_clear(&(vulkan->metadata.validation));
+    ARRLIST_StaticString_clear(&(vulkan->metadata.extensions.required));
+    ARRLIST_StaticString_clear(&(vulkan->metadata.extensions.device));
+    UnregisterShaders();
+    DestroyVulkanResources();
+    vkFreeCommandBuffers(vulkan->core.general.interface, vulkan->core.transfer.pool, CPUSWAP_LENGTH, vulkan->core.transfer.commands);
+    vkDestroyCommandPool(vulkan->core.general.interface, vulkan->core.transfer.pool, NULL);
+    vkDestroySemaphore(vulkan->core.general.interface, vulkan->core.transfer.semaphore, NULL);
+    vkUnmapMemory(vulkan->core.general.interface, vulkan->core.transfer.staging.memory);
+    VUTIL_DestroyBuffer(vulkan->core.transfer.staging);
+    for (int i = 0; i < CPUSWAP_LENGTH; i++)
+        vkDestroyFence(vulkan->core.general.interface, vulkan->core.scheduler.syncro.fences[i], NULL);
+    vkDestroyCommandPool(vulkan->core.general.interface, vulkan->core.scheduler.commands.pool, NULL);
+    vkDestroySemaphore(vulkan->core.general.interface, vulkan->core.scheduler.semaphore, NULL);
+    if (ENABLE_VK_VALIDATION_LAYERS) {
+        PFN_vkDestroyDebugUtilsMessengerEXT destroy_messenger = (PFN_vkDestroyDebugUtilsMessengerEXT)vkGetInstanceProcAddr(vulkan->core.general.instance, "vkDestroyDebugUtilsMessengerEXT");
+        if (destroy_messenger != NULL)
+            destroy_messenger(vulkan->core.general.instance, vulkan->core.general.messenger, NULL);
+    }
+    vkDestroyDevice(vulkan->core.general.interface, NULL);
+    vkDestroyInstance(vulkan->core.general.instance, NULL);
 }
