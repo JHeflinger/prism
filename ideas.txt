@@ -1,7 +1,7 @@
 OPTIMIZATION MONTH!
 [X] 1. Quick & dirty optimizations (any-hit shadowing, 64-byte node layout, leaf triangle data)
 [X] 2. Render graph architecture
-[ ] 2a. GPU performance profiling
+[ ] 2a. GPU performance profiling (rename profiling panel to performance and snapshot to profiling) (do we do CPU ?)
 [ ] 3. Wavefront splitting
 [ ] 4. Advanced rendergraph (transient memory, split barriers, non-general barriers, multi-dimensional invocation groups, maybe even dynamically evaluate invocation groups?)
 [ ] 5. CWBVH and PLOC/H-PLOC
