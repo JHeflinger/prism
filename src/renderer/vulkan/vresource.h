@@ -95,6 +95,8 @@ void SyncBoundResources();
 
 VulkanBoundVariable GetResourceVariable(const char* name, VariableUsageType usage, size_t frame);
 
+size_t ResourceBytes(VulkanResourceHandle handle);
+
 void DestroyVulkanResources();
 
 #endif

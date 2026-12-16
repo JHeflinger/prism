@@ -285,6 +285,7 @@ typedef struct {
     ARRLIST_ShaderPass cached;
     ARRLIST_ShaderBatch batches;
     BOOL changed;
+    BOOL recompiled;
 } RenderGraph;
 
 typedef struct {

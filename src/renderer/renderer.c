@@ -3,6 +3,7 @@
 #include "renderer/vulkan/vshaders.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/vulkan/vcore.h"
+#include "renderer/framecapture.h"
 #include "renderer/geometry.h"
 #include "renderer/overlay.h"
 #include "renderer/trainer.h"
@@ -361,6 +362,10 @@ void DestroyRenderer() {
     CleanGeometryOperations();
     CleanDeformation();
 
+    // frame capture query pools and captured data (nothing may still be using the pools)
+    vkDeviceWaitIdle(g_renderer.vulkan.core.general.interface);
+    FrameCaptureShutdown();
+
     // destroy vulkan resources
     DestroyVulkan(&(g_renderer.vulkan));
 
@@ -455,6 +460,9 @@ void Render() {
     if (!RendererCamera()->config.async || RendererCamera()->config.multiplier > 1)
         vkWaitForFences(g_renderer.vulkan.core.general.interface, 1, &(g_renderer.vulkan.core.scheduler.syncro.fences[new_ind]), VK_TRUE, UINT64_MAX);
     if (vkGetFenceStatus(g_renderer.vulkan.core.general.interface, g_renderer.vulkan.core.scheduler.syncro.fences[new_ind]) == VK_SUCCESS) {
+        // frame capture timings of the frame that just finished
+        FrameCaptureResolve(new_ind);
+
         // open reading
         OpenReadableResources();
 

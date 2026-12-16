@@ -884,6 +884,18 @@ VulkanBoundVariable GetResourceVariable(const char* name, VariableUsageType usag
     return var;
 }
 
+size_t ResourceBytes(VulkanResourceHandle handle) {
+    if (handle >= g_resources.size) return 0;
+    AbstractedResource* ar = &(g_resources.data[handle]);
+    switch (ar->type) {
+        case STORAGE_IMAGE: return ar->size * BytesPerPixel(ar->format) * CPUSWAP_LENGTH; // size counts pixels
+        case IMAGE_SAMPLER: return ar->size * sizeof(float); // size counts voxels
+        case UNIFORM_BUFFER: return ar->size * CPUSWAP_LENGTH;
+        case STORAGE_BUFFER: return ar->multiple ? ar->size * CPUSWAP_LENGTH : ar->size;
+        default: return ar->size;
+    }
+}
+
 void DestroyVulkanResources() {
     for (size_t i = 0; i < g_resources.size; i++) {
         AbstractedResource ar = g_resources.data[i];

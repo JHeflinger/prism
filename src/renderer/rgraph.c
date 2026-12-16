@@ -2,6 +2,7 @@
 #include "renderer/vulkan/vresource.h"
 #include "renderer/vulkan/vshaders.h"
 #include "renderer/vulkan/vutils.h"
+#include "renderer/framecapture.h"
 #include "renderer/renderer.h"
 #include <util/logger.h>
 
@@ -34,8 +35,10 @@ void CompileRenderGraph(RenderGraph* graph) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
     if (!graph->changed && graph->cached.size == graph->serial.size) {
         ARRLIST_ShaderPass_wipe(&(graph->serial));
+        graph->recompiled = FALSE;
         return;
     }
+    graph->recompiled = TRUE;
     for (size_t i = 0; i < graph->batches.size; i++) {
         ARRLIST_ShaderPass_clear(&(graph->batches.data[i].shaders));
         ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].reads));
@@ -98,6 +101,9 @@ void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command) {
     VkResult result = vkBeginCommandBuffer(command, &beginInfo);
     EZ_ASSERT(result == VK_SUCCESS, "Failed to begin recording command buffer!");
 
+    // frame capture: resets this slot's queries and stamps the start of the frame
+    FrameCaptureRecordBegin(command, graph, graph->recompiled);
+
     // ownership aquisition
     FlushTransferBarriers(command);
 
@@ -105,6 +111,7 @@ void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command) {
     for (size_t i = 0; i < graph->batches.size; i++) {
         ShaderBatch* batch = &(graph->batches.data[i]);
         for (size_t j = 0; j < batch->shaders.size; j++) {
+            if (j > 0 && FrameCaptureSerializing()) VUTIL_RecordGeneralBarrier(command);
             VulkanShader* shader = ShaderRef(batch->shaders.data[j].handle);
             vkCmdBindPipeline(
                 command,
@@ -125,13 +132,18 @@ void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command) {
                     &(batch->shaders.data[j].details.constants));
             }
             uint32_t threads = batch->shaders.data[j].details.threads;
+            FrameCaptureRecordPassBegin(command, i, j, &(batch->shaders.data[j]));
             vkCmdDispatch(command, (threads + INVOCATION_GROUP_SIZE - 1) / INVOCATION_GROUP_SIZE, 1, 1);
+            FrameCaptureRecordPassEnd(command);
         }
         VUTIL_RecordGeneralBarrier(command);
     }
 
     // copy readable resources to staging
     StageReadableBarriers(command);
+
+    // frame capture: the command buffer is complete
+    FrameCaptureRecordEnd(command);
 
     // end command
     result = vkEndCommandBuffer(command);

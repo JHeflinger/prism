@@ -3,6 +3,7 @@
 #include "renderer/vulkan/vshaders.h"
 #include "renderer/vulkan/vutils.h"
 #include "renderer/renderer.h"
+#include "renderer/framecapture.h"
 #include <util/logger.h>
 #include <GLFW/glfw3.h>
 
@@ -386,6 +387,7 @@ static BOOL CreateVulkanGeneral(VulkanGeneral* general) {
     VkPhysicalDeviceTimelineSemaphoreFeatures timelineFeatures = { 0 };
     timelineFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
     timelineFeatures.timelineSemaphore = VK_TRUE;
+    timelineFeatures.pNext = FrameCapturePrepareDevice(general->gpu, families.graphics.value, &deviceFeatures, &(RawRendererRef()->vulkan.metadata.extensions.device));
     VkDeviceCreateInfo deviceCreateInfo = { 0 };
     deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     deviceCreateInfo.pNext = &timelineFeatures;
@@ -417,6 +419,7 @@ static BOOL CreateVulkanMetadata(VulkanMetadata* metadata) {
 
 static BOOL CreateVulkanCore(VulkanCore* core) {
 	if (!CreateVulkanGeneral(&(core->general))) return FALSE;
+    FrameCaptureInitialize(); // must happen before pipelines are init!
     if (!CreateVulkanTransfer(&(core->transfer))) return FALSE;
 	if (!CreateVulkanScheduler(&(core->scheduler))) return FALSE;
     if (!CreateVulkanResources()) return FALSE;

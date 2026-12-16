@@ -1,6 +1,7 @@
 #include "vshaders.h"
 #include "renderer/vulkan/vresource.h"
 #include "renderer/vulkan/vutils.h"
+#include "renderer/framecapture.h"
 #include "renderer/renderer.h"
 #include <easyobjects.h>
 #include <easymemory.h>
@@ -187,6 +188,7 @@ VulkanShader* GenerateShader(const char* readfile, const char* sourcefile) {
         VkComputePipelineCreateInfo pipelineInfo = { 0 };
         pipelineInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
         pipelineInfo.layout = shader->pipe.layout;
+        pipelineInfo.flags = FrameCapturePipelineFlags();
         pipelineInfo.stage = createInfo;
 
         result = vkCreateComputePipelines(
