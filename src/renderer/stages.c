@@ -133,9 +133,38 @@ void PreviewStage() {
     RenderGraphNativeAdd(&(RawRendererRef()->graph), "default");
 }
 
-void OverlayStage() {
+void AnalyzeStage() {
     RenderGraphNativeAdd(&(RawRendererRef()->graph), "analyze");
+}
+
+void OverlayStage() {
     RenderGraphNativeAdd(&(RawRendererRef()->graph), "overlay");
+}
+
+void PathtraceStage() {
+    RenderGraphNativeAdd(&(RawRendererRef()->graph), "path");
+}
+
+void TonemapStage() {
+    RenderGraphNativeAdd(&(RawRendererRef()->graph), "tonemap");
+}
+
+void DenoiseStage() {
+    Renderer* r = RawRendererRef();
+    uint32_t pixels = (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y;
+    uint32_t iterations = (uint32_t)RendererCamera()->config.denoiseiterations;
+    if (iterations > 10) iterations = 10;
+    iterations = 2 + iterations;
+    for (uint32_t pass = 0; pass < iterations; pass++) {
+        RenderGraphAdd(
+            &(r->graph),
+            "denoise",
+            (ShaderPassDetails){
+                pixels, TRUE,
+                (VulkanPushConstants){
+                    pass, iterations,
+                    0, 0}});
+    }
 }
 
 void PreviewPipeline() {
@@ -148,4 +177,20 @@ void PreviewPipeline() {
     }
     PreviewStage();
     OverlayStage();
+}
+
+void PathtracePipeline() {
+    Renderer* r = RawRendererRef();
+    if (r->geometry.changes.update_bvh) {
+        r->geometry.changes.update_bvh--;
+        VertexStage();
+        TriangleBVHStage();
+        SplatBVHStage();
+    }
+    PathtraceStage();
+    if (RendererCamera()->config.flags & DENOISE_SHADER_FLAG) {
+        DenoiseStage();
+    }
+    TonemapStage();
+    AnalyzeStage();
 }

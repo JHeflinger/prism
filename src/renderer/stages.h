@@ -9,8 +9,18 @@ void SplatBVHStage();
 
 void PreviewStage();
 
+void AnalyzeStage();
+
 void OverlayStage();
 
+void PathtraceStage();
+
+void TonemapStage();
+
+void DenoiseStage();
+
 void PreviewPipeline();
+
+void PathtracePipeline();
 
 #endif

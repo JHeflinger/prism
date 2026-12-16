@@ -124,7 +124,7 @@ void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command) {
                     0, sizeof(VulkanPushConstants),
                     &(batch->shaders.data[j].details.constants));
             }
-            uint32_t threads = batch->shaders.data[j].details.invocations;
+            uint32_t threads = batch->shaders.data[j].details.threads;
             vkCmdDispatch(command, (threads + INVOCATION_GROUP_SIZE - 1) / INVOCATION_GROUP_SIZE, 1, 1);
         }
         VUTIL_RecordGeneralBarrier(command);

@@ -274,7 +274,7 @@ typedef struct {
 } ShaderRegistry;
 
 typedef struct {
-    size_t invocations;
+    size_t threads;
     BOOL push;
     VulkanPushConstants constants;
 } ShaderPassDetails;
