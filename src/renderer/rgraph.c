@@ -6,6 +6,43 @@
 #include "renderer/renderer.h"
 #include <util/logger.h>
 
+static BOOL UsageReads(VulkanBoundVariable* v) {
+    return v->usage == READ_ONLY || v->usage == READ_WRITE;
+}
+
+static BOOL UsageWrites(VulkanBoundVariable* v) {
+    return v->usage == WRITE_ONLY || v->usage == READ_WRITE;
+}
+
+static BOOL ShaderWrites(ShaderPass* pass, VulkanResourceHandle handle) {
+    VulkanShader* shader = ShaderRef(pass->handle);
+    for (size_t i = 0; i < shader->variables[0].size; i++) {
+        VulkanBoundVariable* v = &(shader->variables[0].data[i]);
+        if (v->handle == handle && UsageWrites(v)) return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOL PassesConflict(ShaderPass* a, ShaderPass* b) {
+    if (a->details.indirect.handle != INVALID_RESOURCE && ShaderWrites(b, a->details.indirect.handle)) return TRUE; // a dispatches from args b writes
+    if (b->details.indirect.handle != INVALID_RESOURCE && ShaderWrites(a, b->details.indirect.handle)) return TRUE; // a overwrites args b dispatches from
+    if (a->details.group != NO_CONCURRENT_GROUP && a->details.group == b->details.group) return FALSE;
+    VulkanShader* sa = ShaderRef(a->handle);
+    VulkanShader* sb = ShaderRef(b->handle);
+    for (size_t i = 0; i < sa->variables[0].size; i++) {
+        VulkanBoundVariable* va = &(sa->variables[0].data[i]);
+        for (size_t j = 0; j < sb->variables[0].size; j++) {
+            VulkanBoundVariable* vb = &(sb->variables[0].data[j]);
+            if (va->handle != vb->handle) continue;
+            if ((UsageReads(va) && UsageWrites(vb)) ||
+                (UsageWrites(va) && UsageReads(vb)) ||
+                (UsageWrites(va) && UsageWrites(vb)))
+                return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 void RenderGraphAdd(RenderGraph* graph, const char* name, ShaderPassDetails details) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
     if (!IsShaderRegistered(name)) {
@@ -13,7 +50,7 @@ void RenderGraphAdd(RenderGraph* graph, const char* name, ShaderPassDetails deta
         return;
     }
     ARRLIST_ShaderPass_add(&(graph->serial), (ShaderPass){ details, ShaderHandle(name) });
-    if ((!graph->changed && 
+    if ((!graph->changed &&
         graph->serial.size <= graph->cached.size &&
         memcmp(
             &(graph->serial.data[graph->serial.size - 1]),
@@ -39,57 +76,24 @@ void CompileRenderGraph(RenderGraph* graph) {
         return;
     }
     graph->recompiled = TRUE;
-    for (size_t i = 0; i < graph->batches.size; i++) {
+    for (size_t i = 0; i < graph->batches.size; i++)
         ARRLIST_ShaderPass_clear(&(graph->batches.data[i].shaders));
-        ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].reads));
-        ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].writes));
-        ARRLIST_uint32_t_clear(&(graph->batches.data[i].rgroups));
-        ARRLIST_uint32_t_clear(&(graph->batches.data[i].wgroups));
-    }
     ARRLIST_ShaderBatch_clear(&(graph->batches));
     for (size_t serial_index = 0; serial_index < graph->serial.size; serial_index++) {
-        ShaderPass pass = graph->serial.data[serial_index];
-        VulkanShader* shader = ShaderRef(pass.handle);
+        ShaderPass* pass = &(graph->serial.data[serial_index]);
         size_t found = (size_t)-1;
         for (int batch_index = ((int)(graph->batches.size)) - 1; batch_index >= 0 && found == (size_t)-1; batch_index--) {
             ShaderBatch* batch = &(graph->batches.data[batch_index]);
-            for (size_t bound_index = 0; bound_index < shader->variables[0].size && found == (size_t)-1; bound_index++) {
-                VulkanBoundVariable* vbv = &(shader->variables[0].data[bound_index]);
-                if (vbv->usage == READ_ONLY || vbv->usage == READ_WRITE || vbv->usage == WRITE_ONLY) {
-                    for (size_t write_index = 0; write_index < batch->writes.size; write_index++) {
-                        if (pass.details.group != NO_CONCURRENT_GROUP && pass.details.group == batch->wgroups.data[write_index]) continue;
-                        if (batch->writes.data[write_index] == vbv->handle) {
-                            found = batch_index;
-                            break;
-                        }
-                    }
-                }
-                if (vbv->usage == WRITE_ONLY || vbv->usage == READ_WRITE) {
-                    for (size_t read_index = 0; read_index < batch->reads.size; read_index++) {
-                        if (pass.details.group != NO_CONCURRENT_GROUP && pass.details.group == batch->rgroups.data[read_index]) continue;
-                        if (batch->reads.data[read_index] == vbv->handle) {
-                            found = batch_index;
-                            break;
-                        }
-                    }
+            for (size_t shader_index = 0; shader_index < batch->shaders.size; shader_index++) {
+                if (PassesConflict(pass, &(batch->shaders.data[shader_index]))) {
+                    found = batch_index;
+                    break;
                 }
             }
         }
         size_t batch = found == (size_t)-1 ? 0 : found + 1;
         while (batch >= graph->batches.size) ARRLIST_ShaderBatch_add(&(graph->batches), (ShaderBatch){ 0 });
-        ShaderBatch* addto = &(graph->batches.data[batch]);
-        ARRLIST_ShaderPass_add(&(addto->shaders), pass);
-        for (size_t bound_index = 0; bound_index < shader->variables[0].size; bound_index++) {
-            VulkanBoundVariable* vbv = &(shader->variables[0].data[bound_index]);
-            if (vbv->usage == READ_ONLY || vbv->usage == READ_WRITE) {
-                ARRLIST_VulkanResourceHandle_add(&(addto->reads), vbv->handle);
-                ARRLIST_uint32_t_add(&(addto->rgroups), pass.details.group);
-            }
-            if (vbv->usage == WRITE_ONLY || vbv->usage == READ_WRITE) {
-                ARRLIST_VulkanResourceHandle_add(&(addto->writes), vbv->handle);
-                ARRLIST_uint32_t_add(&(addto->wgroups), pass.details.group);
-            }
-        }
+        ARRLIST_ShaderPass_add(&(graph->batches.data[batch].shaders), *pass);
     }
     ARRLIST_ShaderPass_clear(&(graph->cached));
     graph->cached = graph->serial;
@@ -166,13 +170,8 @@ void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command) {
 
 void DestroyRenderGraph(RenderGraph* graph) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
-    for (size_t i = 0; i < graph->batches.size; i++) {
+    for (size_t i = 0; i < graph->batches.size; i++)
         ARRLIST_ShaderPass_clear(&(graph->batches.data[i].shaders));
-        ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].reads));
-        ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].writes));
-        ARRLIST_uint32_t_clear(&(graph->batches.data[i].rgroups));
-        ARRLIST_uint32_t_clear(&(graph->batches.data[i].wgroups));
-    }
     ARRLIST_ShaderBatch_clear(&(graph->batches));
     ARRLIST_ShaderPass_clear(&(graph->cached));
     ARRLIST_ShaderPass_clear(&(graph->serial));

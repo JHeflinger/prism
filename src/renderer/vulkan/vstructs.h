@@ -288,10 +288,6 @@ DECLARE_ARRLIST(ShaderPass);
 
 typedef struct {
     ARRLIST_ShaderPass shaders;
-    ARRLIST_VulkanResourceHandle reads;
-    ARRLIST_VulkanResourceHandle writes;
-    ARRLIST_uint32_t rgroups;
-    ARRLIST_uint32_t wgroups;
 } ShaderBatch;
 DECLARE_ARRLIST(ShaderBatch);
 
