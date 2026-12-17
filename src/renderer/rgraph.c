@@ -141,7 +141,11 @@ void RecordRenderGraph(RenderGraph* graph, VkCommandBuffer command) {
             }
             uint32_t threads = batch->shaders.data[j].details.threads;
             FrameCaptureRecordPassBegin(command, i, j, &(batch->shaders.data[j]));
-            vkCmdDispatch(command, (threads + INVOCATION_GROUP_SIZE - 1) / INVOCATION_GROUP_SIZE, 1, 1);
+            ShaderPassDetails* d = &(batch->shaders.data[j].details);
+            if (d->indirect.handle != INVALID_RESOURCE)
+                vkCmdDispatchIndirect(command, ResourceBuffers(d->indirect.handle)->buffer, d->indirect.offset);
+            else
+                vkCmdDispatch(command, (threads + INVOCATION_GROUP_SIZE - 1) / INVOCATION_GROUP_SIZE, 1, 1);
             FrameCaptureRecordPassEnd(command);
         }
         VUTIL_RecordGeneralBarrier(command);
