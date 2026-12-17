@@ -15,6 +15,8 @@ VulkanResourceHandle RegisterWriteSingleSSBO(const char* name, size_t size);
 
 VulkanResourceHandle RegisterSingleSSBO(const char* name, size_t size);
 
+VulkanResourceHandle RegisterIndirectSSBO(const char* name, size_t size);
+
 VulkanResourceHandle RegisterSSBOs(const char* name, size_t size);
 
 VulkanResourceHandle RegisterReadSSBOs(const char* name, size_t size);

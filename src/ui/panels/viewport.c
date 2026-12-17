@@ -456,6 +456,7 @@ static void PanSelectedObject() {
 static void TogglePreview() {
     BOOL preview = !(RenderConfig()->flags & PATHTRACE_SHADER_FLAG);
     RenderConfig()->flags = !preview ? PREVIEW_PIPELINE_FLAGS : PATHTRACE_PIPELINE_FLAGS;
+    ResetAccumulation();
 }
 
 static GizmoMode EffectiveMode(const TargetCaps* caps) {

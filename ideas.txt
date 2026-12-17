@@ -6,7 +6,7 @@ OPTIMIZATION MONTH!
 [ ] 4. Advanced rendergraph (transient memory, split barriers, non-general barriers, multi-dimensional invocation groups, maybe even dynamically evaluate invocation groups?)
 [ ] 5. CWBVH and PLOC/H-PLOC
 [ ] 6. ray sorting
-[e] 7. adaptive sampling
+[ ] 7. adaptive sampling
 [ ] 8. Upscaling techniques
 [ ] 9. TLAS/instancinig (here is where we should probably split all bvh constructions apart so the rendergraph can do them in paralleel)
 
@@ -14,8 +14,128 @@ Do you notice grid like patterns you see around the corners? You can remove them
 Instead of 1, 2, 4, 8, 16
 You do 1, 16, 8, 4, 2
 
-steps:
-1. default + bvh pipeline
-2. pathtracing pipeline
-3. headless pipeline
-ignore sim for now...
+Wavefront:
+1. concurrency group
+2. rendergraph indirect
+3. wavefront testing
+4. impl full split of path
+5. consider splitting up vertex?
+
+Here's a plan to get you to the point where you can split `path.comp` by material. It's built around one rule: every step leaves the renderer working, and most steps can be checked against your current megakernel image, often bit for bit. Splitting by material only starts once the infrastructure and the state handling are proven.
+
+## Phase 0: render graph and resource infrastructure (C only, no shader changes)
+
+**Step 1: Per-pass hazard check and concurrency groups.**
+- Add `uint32_t group` to `ShaderPassDetails`, right after `push`.
+- Replace the batch-union conflict test in `CompileRenderGraph` with the per-shader `PassesConflict` from last time, which also catches write-after-write.
+- Make sure every existing `(ShaderPassDetails){ ... }` initializer still compiles. Positional initializers will shift, so either add the field at the end or switch `stages.c` to designated initializers.
+- Done when: `PrintRenderGraph` shows the same batches as before for the preview and path pipelines, and Snapshot frame times haven't changed.
+
+**Step 2: Indirect dispatch.**
+- Add `VulkanResourceHandle indirect` and `uint32_t indirect_offset` to `ShaderPassDetails`, with a handle sentinel meaning "direct".
+- In `RecordRenderGraph`, call `vkCmdDispatchIndirect(command, buffer, offset)` when it's set.
+- In `PassesConflict`, treat the args buffer as a read.
+- In `VUTIL_RecordGeneralBarrier`, add `VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT` to the destination stages and `VK_ACCESS_INDIRECT_COMMAND_READ_BIT` to the destination access.
+- In Snapshot, show indirect passes as "indirect" instead of a thread count. The real counts will still come from the pipeline-statistics query.
+
+**Step 3: Buffer registration.**
+- Args buffer: storage buffers are created with `STORAGE | <usage>`, and an indirect buffer also needs `VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT`. Add a registration variant such as `RegisterIndirectSSBO(name, size)`.
+- Path-state and queue buffers: register them as single SSBOs (not the per-frame `RegisterSSBOs` copies), sized from the dimensions. Resize them in `ResizeRenderer` next to `RayGeneratorSSBOIn`. They only live within one frame, and your trailing barrier already orders consecutive frames on the queue.
+
+**Step 4: Prove indirect dispatch works on something trivial.**
+Write two throwaway shaders:
+- One appends every pixel with even x into a queue and writes the args.
+- One runs indirect over that queue and paints those pixels.
+
+Run it as its own debug pipeline. Done when:
+- the image is correct;
+- Snapshot's invocation count for the second shader is about half the pixel count;
+- validation is clean (it's strict about indirect barriers and buffer usage flags).
+
+**Step 5: A pipeline toggle.**
+Add `WavefrontPipeline()` to `stages.c`, plus a setting to choose it over `PathtracePipeline()`. To start, it can just call `PathtraceStage()`. From then on, every comparison is a checkbox flip in the same scene.
+
+## Phase 1: make `path.comp` splittable without changing what it computes
+
+**Step 6: Move the code into imports.**
+Move everything above `pathtrace()` out of `path.comp` and into export blocks, so several shaders can `#import` it:
+- sampling and MIS
+- lights and next-event estimation
+- textures and ray differentials
+- per-model materials
+- subsurface (cloud and walk)
+- volume
+
+`path.comp` should end up with only its binding declarations and `pathtrace()`/`main()`. Done when: the output is bit-identical.
+
+**Step 7: Turn the hidden globals into explicit state.**
+Gather everything that persists across iterations into one struct:
+- the loop locals: `throughput`, `radiance`, `firsthit`, `firstopaque`, `ior`, `medium`, `count_emission`, `wavelength`, `primary`, `last_nee`, `last_pdf`, `i`
+- the RNG `seed`
+- `g_rd`, `g_last_lambertian`, `g_last_lobe_specular`, `g_refract_eta`
+- the first-hit outputs: `hit_id`, `hit_distance`, `g_first_*`
+- the debug values: `g_sss_debug_kind`, `g_sss_debug_cost`, `stack_failure`
+
+The `g_sss_exit*` globals don't need to be in it: they're set and consumed within the same iteration, so they can become locals or out-parameters. If a value survives from one bounce to the next, it goes in the struct. That struct is your path-state definition, and making it explicit is what tells you how big the state actually is.
+
+**Step 8: Make one iteration of the loop a function.**
+Turn the loop body into `bool path_bounce(inout PathState s)`, which returns false when the path terminates, and turn `main` into `init → while (s.depth < maxbounces && path_bounce(s)) → finish`. Done when: still bit-identical. After this, the megakernel and every wavefront shader run the same code; they only differ in where `PathState` is stored.
+
+## Phase 2: wavefront with no queues
+
+**Step 9: Path-state buffers and pack/unpack.**
+- Add SoA buffers for `PathState`, plus `load_path(i)` / `store_path(i)` functions.
+- At this stage, store everything at full precision. Shrinking it is an optimization for later.
+
+**Step 10: Three shaders, one bounce per dispatch.**
+
+| shader | what it does |
+|---|---|
+| `wf_generate` | the start of `main` (reset the variance counters at thread 0, `cut_viewport`, `init_random`, camera ray), then `store_path` |
+| `wf_bounce` | `load_path`, call `path_bounce` if the path is alive, `store_path` |
+| `wf_accumulate` | the end of `main` (spectral conversion, `raygenIn`, G-buffer, HDR accumulation) |
+
+Graph: generate → `maxbounces` × `wf_bounce` → accumulate, all as direct dispatches. The RNG state is saved and restored with the path, so the random sequence doesn't change. Done when: the image is bit-identical to the megakernel. If it isn't, some state escaped `PathState`.
+
+**Step 11: Measure.**
+Capture both pipelines with Snapshot on the desktop and the laptop. That gives you two numbers:
+- the cost of moving path state through memory instead of registers;
+- the cost of the barriers, about `maxbounces` × 0.04 ms.
+
+Everything after this point has to beat that overhead.
+
+## Phase 3: extend/shade split, with compaction
+
+**Step 12: Split `path_bounce` in two.**
+- `path_extend`: trace, the volume event, misses and emitter terminations. It writes a compact hit record (t, triangle id, barycentrics) into the path state.
+- `path_shade`: everything else. It rebuilds the full `Hit` from the triangle id.
+
+Keep the `random()` calls in the same order. Done when: still bit-identical, using the megakernel built from the two halves.
+
+**Step 13: Queues.**
+- Add the queue buffer: counts, plus items with capacity `width*height` per queue.
+- Add the args buffer.
+- Add `wf_args`, one workgroup with a push-constant mode (after extend / after shade). It turns counts into `{(n+255)/256, 1, 1}` and zeroes the counts just consumed.
+- Add the subgroup-aggregated `queue_push`.
+
+**Step 14: `wf_extend` and a single `wf_shade`, both indirect.**
+- `wf_generate` pushes every path into the extend queue.
+- `wf_extend` pushes every surviving path into one shade queue.
+- `wf_shade` pushes every surviving path back into the extend queue.
+
+Done when:
+- the image is still bit-identical (each path's RNG state is its own, so queue order doesn't matter);
+- Snapshot shows invocation counts dropping bounce by bounce;
+- the late bounces cost almost nothing.
+
+## Ready to split
+
+From here, splitting is mostly moving code around:
+1. Give extend's classification several shade queues, starting with subsurface alone (move the `p_sss` decision into extend, which is the first step where bit-identical comparison stops being possible).
+2. Copy `wf_shade` into a `wf_sss` that only has the subsurface code path.
+3. Put both in the same per-bounce concurrency group.
+4. Check SIMD width on the laptop with Snapshot's compiled-pipeline stats.
+
+After that, split out shadow rays, then specular, then volume, one at a time, comparing converged images and running your regression suite at each step.
+
+The steps most likely to catch you out are 7 and 10. Any state that slips past the struct, such as a global set in one bounce and read in the next, works fine in the megakernel and breaks once it has to survive a store and reload. Bit-identical output is the check that catches it.

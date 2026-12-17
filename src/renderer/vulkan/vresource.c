@@ -52,6 +52,7 @@ typedef struct {
     BOOL multiple;
     BOOL bound;
     ResourceBinding binding;
+    VkBufferUsageFlags usage_plus;
 } AbstractedResource;
 DECLARE_ARRLIST(AbstractedResource);
 IMPL_ARRLIST(AbstractedResource);
@@ -243,6 +244,25 @@ VulkanResourceHandle RegisterSingleSSBO(const char* name, size_t size) {
     ar.readable = FALSE;
     ar.multiple = FALSE;
     VUTIL_CreateStorageBuffer(size, 0, &(ar.single));
+    ARRLIST_AbstractedResource_add(&g_resources, ar);
+    HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
+    return g_resources.size - 1;
+}
+
+VulkanResourceHandle RegisterIndirectSSBO(const char* name, size_t size) {
+    if (ResourceExists(name)) {
+        logerror("Unable to register storage image \"%s\" - a resource has already been registered under that name!", name);
+        return FindResource(name);
+    }
+    if (size == 0) size = 1;
+    AbstractedResource ar = { 0 };
+    ar.type = STORAGE_BUFFER;
+    ar.size = size;
+    ar.writeable = FALSE;
+    ar.readable = FALSE;
+    ar.multiple = FALSE;
+    ar.usage_plus = VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+    VUTIL_CreateStorageBuffer(size, ar.usage_plus, &(ar.single));
     ARRLIST_AbstractedResource_add(&g_resources, ar);
     HASHMAP_ResourceMap_set(&g_resource_mapping, MakeResourceName(name), g_resources.size - 1);
     return g_resources.size - 1;
@@ -547,7 +567,7 @@ void ResizeSingleSSBO(VulkanResourceHandle handle, size_t size) {
         vkDeviceWaitIdle(RawRendererRef()->vulkan.core.general.interface);
     }
     VUTIL_DestroyBuffer(ar->single);
-    VUTIL_CreateStorageBuffer(ar->size, 0, &(ar->single));
+    VUTIL_CreateStorageBuffer(ar->size, ar->usage_plus, &(ar->single));
 }
 
 BOOL FindAndResizeSSBOs(const char* name, size_t size) {
@@ -574,12 +594,12 @@ void ResizeSSBOs(VulkanResourceHandle handle, size_t size) {
     }
     for (size_t i = 0; i < CPUSWAP_LENGTH; i++) {
         VUTIL_DestroyBuffer(ar->buffers[i]);
-        VUTIL_CreateStorageBuffer(ar->size, 0, &(ar->buffers[i]));
+        VUTIL_CreateStorageBuffer(ar->size, ar->usage_plus, &(ar->buffers[i]));
         if (ar->readable) {
             VUTIL_DestroyBuffer(ar->bridges[i]);
             VUTIL_CreateBuffer(
                 size,
-                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                VK_BUFFER_USAGE_TRANSFER_DST_BIT | ar->usage_plus,
                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
                 &(ar->bridges[i]));
             vkMapMemory(RawRendererRef()->vulkan.core.general.interface, ar->bridges[i].memory, 0, VK_WHOLE_SIZE, 0, &(ar->mapped[i]));

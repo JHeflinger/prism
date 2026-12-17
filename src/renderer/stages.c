@@ -13,6 +13,8 @@ static void RadixBVHStages(BOOL splats, uint32_t radix_bits) {
         "histogram",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, radix_bits,
                 splats, 0}});
@@ -21,6 +23,8 @@ static void RadixBVHStages(BOOL splats, uint32_t radix_bits) {
         "history",
         (ShaderPassDetails){
             history_threads, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 workgroups, radix_bits,
                 splats, 0}});
@@ -29,6 +33,8 @@ static void RadixBVHStages(BOOL splats, uint32_t radix_bits) {
         "scatter",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, radix_bits,
                 splats, 0}});
@@ -46,6 +52,8 @@ void VertexStage() {
         "vertex",
         (ShaderPassDetails){
             invocations, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 r->geometry.meshes.size,
                 nverts, nsplats, ntris}});
@@ -60,6 +68,8 @@ void TriangleBVHStage() {
         "centroids",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, 0,
                 splats, 0}});
@@ -69,6 +79,8 @@ void TriangleBVHStage() {
         "leaves",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, 0,
                 splats, 0}});
@@ -77,6 +89,8 @@ void TriangleBVHStage() {
         "bvh",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, 0,
                 splats, 0}});
@@ -85,6 +99,8 @@ void TriangleBVHStage() {
         "rebind",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, 0,
                 splats, 0}});
@@ -99,6 +115,8 @@ void SplatBVHStage() {
         "centroids",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, 0,
                 splats, 0}});
@@ -108,6 +126,8 @@ void SplatBVHStage() {
         "leaves",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, 0,
                 splats, 0}});
@@ -116,6 +136,8 @@ void SplatBVHStage() {
         "bvh",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, 0,
                 splats, 0}});
@@ -124,6 +146,8 @@ void SplatBVHStage() {
         "rebind",
         (ShaderPassDetails){
             elements, TRUE,
+            NO_CONCURRENT_GROUP,
+            (IndirectDetails){ INVALID_RESOURCE, 0 },
             (VulkanPushConstants){
                 elements, 0,
                 splats, 0}});
@@ -161,6 +185,8 @@ void DenoiseStage() {
             "denoise",
             (ShaderPassDetails){
                 pixels, TRUE,
+                NO_CONCURRENT_GROUP,
+                (IndirectDetails){ INVALID_RESOURCE, 0 },
                 (VulkanPushConstants){
                     pass, iterations,
                     0, 0}});
@@ -176,6 +202,7 @@ void PreviewPipeline() {
         SplatBVHStage();
     }
     PreviewStage();
+    AnalyzeStage();
     OverlayStage();
 }
 

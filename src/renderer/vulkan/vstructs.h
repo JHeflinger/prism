@@ -261,9 +261,22 @@ typedef struct {
     ARRLIST_VulkanShaderPtr contents;
 } ShaderRegistry;
 
+typedef uint32_t ConcurrencyGroup;
+enum {
+    NO_CONCURRENT_GROUP,
+    RESERVED_CONCURRENCY_GROUPS
+};
+
+typedef struct {
+    VulkanResourceHandle handle;
+    uint32_t offset;
+} IndirectDetails;
+
 typedef struct {
     size_t threads;
     BOOL push;
+    ConcurrencyGroup group;
+    IndirectDetails indirect;
     VulkanPushConstants constants;
 } ShaderPassDetails;
 
@@ -277,6 +290,8 @@ typedef struct {
     ARRLIST_ShaderPass shaders;
     ARRLIST_VulkanResourceHandle reads;
     ARRLIST_VulkanResourceHandle writes;
+    ARRLIST_uint32_t rgroups;
+    ARRLIST_uint32_t wgroups;
 } ShaderBatch;
 DECLARE_ARRLIST(ShaderBatch);
 

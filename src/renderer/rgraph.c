@@ -27,7 +27,7 @@ void RenderGraphAdd(RenderGraph* graph, const char* name, ShaderPassDetails deta
 void RenderGraphNativeAdd(RenderGraph* graph, const char* name) {
     EZ_ASSERT(graph, "Cannot operate on a null graph!");
     uint32_t pixels = (uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y;
-    ShaderPassDetails details = (ShaderPassDetails){ pixels, FALSE, (VulkanPushConstants){ 0 }};
+    ShaderPassDetails details = (ShaderPassDetails){ pixels, FALSE, NO_CONCURRENT_GROUP, (IndirectDetails){ INVALID_RESOURCE, 0 }, (VulkanPushConstants){ 0 }};
     RenderGraphAdd(graph, name, details);
 }
 
@@ -43,6 +43,8 @@ void CompileRenderGraph(RenderGraph* graph) {
         ARRLIST_ShaderPass_clear(&(graph->batches.data[i].shaders));
         ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].reads));
         ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].writes));
+        ARRLIST_uint32_t_clear(&(graph->batches.data[i].rgroups));
+        ARRLIST_uint32_t_clear(&(graph->batches.data[i].wgroups));
     }
     ARRLIST_ShaderBatch_clear(&(graph->batches));
     for (size_t serial_index = 0; serial_index < graph->serial.size; serial_index++) {
@@ -53,8 +55,9 @@ void CompileRenderGraph(RenderGraph* graph) {
             ShaderBatch* batch = &(graph->batches.data[batch_index]);
             for (size_t bound_index = 0; bound_index < shader->variables[0].size && found == (size_t)-1; bound_index++) {
                 VulkanBoundVariable* vbv = &(shader->variables[0].data[bound_index]);
-                if (vbv->usage == READ_ONLY || vbv->usage == READ_WRITE) {
+                if (vbv->usage == READ_ONLY || vbv->usage == READ_WRITE || vbv->usage == WRITE_ONLY) {
                     for (size_t write_index = 0; write_index < batch->writes.size; write_index++) {
+                        if (pass.details.group != NO_CONCURRENT_GROUP && pass.details.group == batch->wgroups.data[write_index]) continue;
                         if (batch->writes.data[write_index] == vbv->handle) {
                             found = batch_index;
                             break;
@@ -63,6 +66,7 @@ void CompileRenderGraph(RenderGraph* graph) {
                 }
                 if (vbv->usage == WRITE_ONLY || vbv->usage == READ_WRITE) {
                     for (size_t read_index = 0; read_index < batch->reads.size; read_index++) {
+                        if (pass.details.group != NO_CONCURRENT_GROUP && pass.details.group == batch->rgroups.data[read_index]) continue;
                         if (batch->reads.data[read_index] == vbv->handle) {
                             found = batch_index;
                             break;
@@ -77,10 +81,14 @@ void CompileRenderGraph(RenderGraph* graph) {
         ARRLIST_ShaderPass_add(&(addto->shaders), pass);
         for (size_t bound_index = 0; bound_index < shader->variables[0].size; bound_index++) {
             VulkanBoundVariable* vbv = &(shader->variables[0].data[bound_index]);
-            if (vbv->usage == READ_ONLY || vbv->usage == READ_WRITE)
+            if (vbv->usage == READ_ONLY || vbv->usage == READ_WRITE) {
                 ARRLIST_VulkanResourceHandle_add(&(addto->reads), vbv->handle);
-            if (vbv->usage == WRITE_ONLY || vbv->usage == READ_WRITE)
+                ARRLIST_uint32_t_add(&(addto->rgroups), pass.details.group);
+            }
+            if (vbv->usage == WRITE_ONLY || vbv->usage == READ_WRITE) {
                 ARRLIST_VulkanResourceHandle_add(&(addto->writes), vbv->handle);
+                ARRLIST_uint32_t_add(&(addto->wgroups), pass.details.group);
+            }
         }
     }
     ARRLIST_ShaderPass_clear(&(graph->cached));
@@ -158,6 +166,8 @@ void DestroyRenderGraph(RenderGraph* graph) {
         ARRLIST_ShaderPass_clear(&(graph->batches.data[i].shaders));
         ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].reads));
         ARRLIST_VulkanResourceHandle_clear(&(graph->batches.data[i].writes));
+        ARRLIST_uint32_t_clear(&(graph->batches.data[i].rgroups));
+        ARRLIST_uint32_t_clear(&(graph->batches.data[i].wgroups));
     }
     ARRLIST_ShaderBatch_clear(&(graph->batches));
     ARRLIST_ShaderPass_clear(&(graph->cached));
