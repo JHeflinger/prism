@@ -34,6 +34,7 @@ export Definitions {
     #define MAX_BONES 512 // pose block size per rig, must match rstructs.h
     #define MAX_SSS_BOUNCES 16
     #define MATERIAL_TEXTURE_SLOTS 13
+
     const uint AIR_MEDIUM = uint(-1);
     const uint TEXSLOT_EMISSION = 0u;
     const uint TEXSLOT_AMBIENT = 1u;
@@ -51,6 +52,11 @@ export Definitions {
     const uint LIGHT_MODE_STANDARD = 0u;
     const uint LIGHT_MODE_PROJECTOR = 1u;
     const uint LIGHT_MODE_IBL = 2u;
+
+    #define QUEUE_SLOTS 8u
+    #define QUEUE_TEST 0u
+    #define QUEUE_COUNT 1u
+    #define QUEUE_NONE 0xFFFFFFFFu
 }
 
 export RayGeneratorDef {
@@ -2307,5 +2313,42 @@ export SurfaceSuite {
         vec3 m = t * tn.x + b * tn.y + n * max(tn.z, 1e-3);
         float l = length(m);
         return l > 0.0 ? m / l : n;
+    }
+}
+
+export WavefrontQueueDef {
+    buffer QueueSSBO {
+        uint count[QUEUE_SLOTS]; // one counter per queue
+        uint items[]; // queue q holds path indices at items[q * capacity + i]
+    }
+}
+
+export IndirectArgsDef {
+    buffer IndirectArgsSSBO {
+        uvec4 args[]; // args[q].xyz = workgroup counts for queue q; its byte offset is q * 16
+    }
+}
+
+export WavefrontPushDef {
+    uniform WavefrontPush {
+        uint args_mask; // bit q set: write args[q] from count[q]
+        uint clear_mask; // bit q set: zero count[q]
+        uint unused0;
+        uint unused1;
+    }
+}
+
+export QueueSuite {
+    uint queue_capacity() {
+        return uint(ubo.width) * uint(ubo.height);
+    }
+}
+
+export QueuePushSuite {
+    // append a path index to queue q (QUEUE_NONE does nothing)
+    void queue_push(uint q, uint path) {
+        if (q == QUEUE_NONE) return;
+        uint slot = atomicAdd(count[q], 1u);
+        items[q * queue_capacity() + slot] = path;
     }
 }

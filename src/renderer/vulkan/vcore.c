@@ -51,6 +51,10 @@ static BOOL CreateVulkanResources() {
     RegisterReadSSBOs("OverlaySSBO", sizeof(OverlaySSBO));
     RegisterImageSampler3D("densityImage", 2, 2, 2);
 
+    // TODO: edit and put in ResizeRenderer
+    RegisterSingleSSBO("QueueSSBO", QUEUE_HEADER_BYTES + sizeof(uint32_t) * QUEUE_SLOTS * ((uint32_t)RawRendererRef()->dimensions.x * (uint32_t)RawRendererRef()->dimensions.y));
+    RegisterIndirectSSBO("IndirectArgsSSBO", QUEUE_SLOTS * 16);
+
     // register shaders
     RegisterNativeShader("vertex");
     RegisterNativeShader("centroids");
@@ -67,6 +71,9 @@ static BOOL CreateVulkanResources() {
     RegisterNativeShader("tonemap");
     RegisterNativeShader("analyze");
     RegisterNativeShader("overlay");
+    RegisterNativeShader("args");
+    RegisterNativeShader("test_push"); // TODO: delete
+    RegisterNativeShader("test_paint"); // TODO: delete
 
     // bind resources
     #define BIND2ARR(name, cpuname, stride) FindAndBindUpdateSingleSSBO(name, \

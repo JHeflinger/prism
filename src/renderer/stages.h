@@ -19,6 +19,8 @@ void TonemapStage();
 
 void DenoiseStage();
 
+void WavefrontStage();
+
 void PreviewPipeline();
 
 void PathtracePipeline();

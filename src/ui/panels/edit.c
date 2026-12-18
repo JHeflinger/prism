@@ -711,8 +711,15 @@ static void DrawEditCamera(SceneCamera* cref, char* name, float width, float hei
     UIMoveCursor(0, 25);
     UIColumnHeader("Preview Only", LEFT_COLUMN_WIDTH);
     BOOL preview = !(cref->config.flags & PATHTRACE_SHADER_FLAG);
+    BOOL wavefront = cref->config.flags & WAVEFRONT_SHADER_FLAG;
     if (UICheckbox(&preview)) {
         cref->config.flags = preview ? PREVIEW_PIPELINE_FLAGS : PATHTRACE_PIPELINE_FLAGS;
+        if (wavefront) cref->config.flags |= WAVEFRONT_SHADER_FLAG;
+    }
+    UIColumnHeader("Wavefront pipeline", LEFT_COLUMN_WIDTH);
+    if (UICheckbox(&wavefront)) {
+        if (!wavefront) cref->config.flags &= ~(WAVEFRONT_SHADER_FLAG);
+        else cref->config.flags |= WAVEFRONT_SHADER_FLAG;
     }
     UIColumnHeader("Grid", LEFT_COLUMN_WIDTH);
     UICheckbox(&(cref->config.grid));

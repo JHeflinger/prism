@@ -1,0 +1,16 @@
+#import Boilerplate
+#import Definitions
+
+layout(binding = 0) readonly #import UniformBufferObjectDef ubo;
+layout(binding = 1) #import WavefrontQueueDef;
+
+#import QueueSuite
+#import QueuePushSuite
+
+// direct dispatch over every pixel: queue the pixels in even columns
+void main() {
+    uint pixel = gl_GlobalInvocationID.x;
+    if (pixel >= queue_capacity()) return;
+    uint x = pixel % uint(ubo.width);
+    queue_push((x % 2u) == 0u ? QUEUE_TEST : QUEUE_NONE, pixel);
+}

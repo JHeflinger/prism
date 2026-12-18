@@ -193,6 +193,31 @@ void DenoiseStage() {
     }
 }
 
+#include "renderer/vulkan/vresource.h"
+static void IndirectTestStage() { // TODO: delete
+    Renderer* r = RawRendererRef();
+    uint32_t pixels = (uint32_t)r->dimensions.x * (uint32_t)r->dimensions.y;
+    VulkanResourceHandle args = FindResource("IndirectArgsSSBO");
+    IndirectDetails direct = (IndirectDetails){ INVALID_RESOURCE, 0 };
+
+    // zero every queue counter
+    RenderGraphAdd(&(r->graph), "args",
+        (ShaderPassDetails){ 1, TRUE, NO_CONCURRENT_GROUP, direct, (VulkanPushConstants){ 0x0, 0xF, 0, 0 }});
+    // queue the even columns
+    RenderGraphAdd(&(r->graph), "test_push",
+        (ShaderPassDetails){ pixels, FALSE, NO_CONCURRENT_GROUP, direct, (VulkanPushConstants){ 0 }});
+    // args[0] = groups for queue 0
+    RenderGraphAdd(&(r->graph), "args",
+        (ShaderPassDetails){ 1, TRUE, NO_CONCURRENT_GROUP, direct, (VulkanPushConstants){ 0x1, 0x0, 0, 0 }});
+    // paint them, sized by args[0] (byte offset 0)
+    RenderGraphAdd(&(r->graph), "test_paint",
+        (ShaderPassDetails){ 0, FALSE, NO_CONCURRENT_GROUP, (IndirectDetails){ args, 0 }, (VulkanPushConstants){ 0 }});
+}
+
+void WavefrontStage() {
+    IndirectTestStage();
+}
+
 void PreviewPipeline() {
     Renderer* r = RawRendererRef();
     if (r->geometry.changes.update_bvh) {
@@ -214,7 +239,11 @@ void PathtracePipeline() {
         TriangleBVHStage();
         SplatBVHStage();
     }
-    PathtraceStage();
+    if (RendererCamera()->config.flags & WAVEFRONT_SHADER_FLAG) {
+        WavefrontStage();
+    } else {
+        PathtraceStage(); // TODO: eventually depreciate
+    }
     if (RendererCamera()->config.flags & DENOISE_SHADER_FLAG) DenoiseStage();
     TonemapStage();
     if (!(RendererCamera()->config.flags & HEADLESS_SHADER_FLAG)) AnalyzeStage();

@@ -3,7 +3,9 @@ OPTIMIZATION MONTH!
 [X] 2. Render graph architecture
 [X] 2a. GPU performance profiling (rename profiling panel to performance and snapshot to profiling) (do we do CPU /)
 [ ] 3. Wavefront splitting
+[ ] 3a. make sure all shader vars are defined as readonly or writeonly if possible
 [ ] 4. Advanced rendergraph (transient memory, split barriers, non-general barriers, multi-dimensional invocation groups, maybe even dynamically evaluate invocation groups?)
+[ ] 4a. Traversal data compression?
 [ ] 5. CWBVH and PLOC/H-PLOC
 [ ] 6. ray sorting
 [ ] 7. adaptive sampling

@@ -30,6 +30,9 @@ typedef uint32_t TextureHandle; // 0 = no texture, otherwise texture index + 1
 #define NO_UV ((uint32_t)-1)
 #define NO_UVS NO_UV, NO_UV, NO_UV
 
+#define QUEUE_SLOTS 8 // make sure this matches with the def in shared.import!
+#define QUEUE_HEADER_BYTES (QUEUE_SLOTS * sizeof(uint32_t))
+
 typedef enum {
     TEXSLOT_EMISSION = 0,
     TEXSLOT_AMBIENT,
@@ -87,14 +90,15 @@ DECLARE_HASHMAP(Edge, uint32_t, EdgeIndex);
 uint64_t HashEdge(Edge edge);
 DECLARE_ARR_ARRLIST(mat4);
 
-#define PREVIEW_PIPELINE_FLAGS    0b0000
-#define SIMULATE_PIPELINE_FLAGS   0b0100
-#define PATHTRACE_PIPELINE_FLAGS  0b0010
-#define HEADLESS_PIPELINE_FLAGS   0b0011
+#define PREVIEW_PIPELINE_FLAGS    0b00000
+#define SIMULATE_PIPELINE_FLAGS   0b00100
+#define PATHTRACE_PIPELINE_FLAGS  0b00010
+#define HEADLESS_PIPELINE_FLAGS   0b00011
 #define HEADLESS_SHADER_FLAG      0b1
 #define PATHTRACE_SHADER_FLAG     0b10
 #define FLUID_SHADER_FLAG         0b100
 #define DENOISE_SHADER_FLAG       0b1000
+#define WAVEFRONT_SHADER_FLAG     0b10000
 
 typedef uint32_t PipelineFlags;
 

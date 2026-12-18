@@ -3,8 +3,6 @@
 
 #include "renderer/vulkan/vstructs.h"
 
-VulkanShader* GenerateShader(const char* readfile, const char* sourcefile); // TODO: this needs to be static and unused by others
-
 void RegisterShader(const char* name, const char* srcpath, const char* compiledpath);
 
 void RegisterNativeShader(const char* name);

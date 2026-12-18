@@ -1,0 +1,15 @@
+#import Boilerplate
+#import Definitions
+
+layout(binding = 0) #import WavefrontQueueDef;
+layout(binding = 1) writeonly #import IndirectArgsDef;
+layout(push_constant) #import WavefrontPushDef pc;
+
+// one workgroup, one thread per queue: turns counts into dispatch sizes and resets finished queues
+void main() {
+    uint q = gl_LocalInvocationID.x;
+    if (gl_WorkGroupID.x != 0u || q >= QUEUE_SLOTS) return;
+    if ((pc.args_mask & (1u << q)) != 0u) args[q] = uvec4((count[q] + 255u) / 256u, 1u, 1u, 0u);
+    if ((pc.clear_mask & (1u << q)) != 0u) count[q] = 0u;
+}
+

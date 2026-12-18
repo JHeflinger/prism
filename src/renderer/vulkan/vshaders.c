@@ -26,7 +26,7 @@ static BOOL is_alphanumeric(char c) {
 	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
-VulkanShader* GenerateShader(const char* readfile, const char* sourcefile) {
+static VulkanShader* GenerateShader(const char* readfile, const char* sourcefile) {
 	VulkanShader* shader = EZ_ALLOC(1, sizeof(VulkanShader));
     EZ_ASSERT(strlen(sourcefile) < MAX_SHADER_FILE_NAME, "shader source file \"%s\" name too big!", sourcefile);
 
