@@ -1563,6 +1563,7 @@ void traverse(inout PathState state) {
 void directlight(inout PathState state) {
     state.direct = vec3(0);
     if (ubo.direct == 0 || ubo.emissives == 0) return;
+    state.count_emission = false;
     vec3 outgoing = -state.ray.direction;
     Material material = materialIn[state.hit.material];
     uint eid;
