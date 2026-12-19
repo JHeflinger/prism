@@ -215,7 +215,8 @@ static void IndirectTestStage() { // TODO: delete
 }
 
 void WavefrontStage() {
-    IndirectTestStage();
+    //IndirectTestStage();
+    PathtraceStage();
 }
 
 void PreviewPipeline() {
