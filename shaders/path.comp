@@ -1302,9 +1302,24 @@ struct PathState {
     uint hid;
     vec3 radiance;
     vec3 throughput;
-    vec3 direct;
+    vec3 direct; // TODO: substructs
     vec3 dsample;
+    vec3 scene;
+    vec3 sdirection; // TODO: can probably turn this into the vec3 sample too
+    float sdistance;
     bool count_emission;
+};
+
+#define UNKNOWN_LOBE 0u
+#define DIFFUSE_LOBE 1u
+#define SPECULAR_LOBE 2u
+
+struct ComputeState {
+    Material material;
+    bool primary;
+    SurfaceTexcoord st;
+    Ray original;
+    uint lobe; // 0 = none, 1 = diffuse, 2 = specular
 };
 
 const uint SOBOL_DIRS[2][32] = uint[2][32](
@@ -1553,6 +1568,81 @@ bool splat_occluded(Ray ray, float tmax) {
     return false;
 }
 
+float light_weight(uint i, vec3 x) {
+    SceneLight l = lightIn[i];
+    //if (l.mode == LIGHT_MODE_IBL) return ENV_SELECT_WEIGHT; // TODO:
+    float power = dot(l.color, vec3(0.2126, 0.7152, 0.0722));
+    if (l.angle == 0 && l.direction != vec3(0)) return power;
+    vec3 d = l.position - x;
+    float w = power / max(dot(d, d), 1e-4);
+    if (l.angle != 0) {
+        vec3 dir = l.direction == vec3(0) ? vec3(0, -1, 0) : normalize(l.direction);
+        if (acos(clamp(dot(-normalize(d), dir), -1.0, 1.0)) > radians(l.angle * 0.5)) return 0.0;
+    }
+    return w;
+}
+
+void light_basis(vec3 axis, float roll, out vec3 u, out vec3 v) {
+    vec3 a = abs(axis.y) < 0.999 ? vec3(0, 1, 0) : vec3(1, 0, 0);
+    u = normalize(cross(axis, a));
+    v = cross(u, axis);
+    float r = radians(roll);
+    float c = cos(r);
+    float s = sin(r);
+    vec3 ru = c * u + s * v;
+    v = -s * u + c * v;
+    u = ru;
+}
+
+uint pick_scene_light(inout uvec4 seed, vec3 x, out float pmf) {
+    float total = 0.0;
+    for (uint i = 0; i < ubo.lights; i++) total += light_weight(i, x);
+    pmf = 0.0;
+    if (total <= 0.0) return 0xFFFFFFFFu;
+    float target = random(seed) * total, acc = 0.0;
+    for (uint i = 0; i < ubo.lights; i++) {
+        float w = light_weight(i, x);
+        acc += w;
+        if (target < acc || i == ubo.lights - 1u) { pmf = w / total; return i; }
+    }
+    return uint(-1);
+}
+
+vec3 sample_cone(inout uvec4 seed, vec3 axis, float cosmax) {
+    float cost = 1.0 - random(seed) * (1.0 - cosmax);
+    float sint = sqrt(max(0.0, 1.0 - cost * cost));
+    float phi = 2.0 * PI * random(seed);
+    vec3 u;
+    vec3 v;
+    light_basis(axis, 0.0, u, v);
+    return normalize(axis * cost + (u * cos(phi) + v * sin(phi)) * sint);
+}
+
+vec3 light_projection(SceneLight light, vec3 pos, vec3 incoming) {
+    if (light.mode != LIGHT_MODE_PROJECTOR || !tex_valid(light.texture)) return vec3(1.0);
+    vec2 uv = vec2(0.0);
+    if (light.direction == vec3(0) && light.angle == 0) { // point light: spherical projection around it
+        uv = tex_equirect_uv(tex_rotate_y(-incoming, -light.rotation));
+    } else {
+        vec3 axis = light.direction == vec3(0) ? vec3(0, -1, 0) : normalize(light.direction);
+        vec3 u;
+        vec3 v;
+        light_basis(axis, light.rotation, u, v);
+        if (light.angle != 0) { // spot light: perspective projection filling its cone
+            vec3 l = -incoming;
+            float z = dot(l, axis);
+            if (z <= 1e-6) return vec3(0.0);
+            float th = tan(radians(clamp(abs(light.angle), 0.1, 179.0) / 2.0));
+            uv = vec2(dot(l, u), dot(l, v)) / (z * th) * 0.5 + 0.5;
+        } else { // directional light: orthographic projection centered on the light position
+            float size = light.projsize > 0.0 ? light.projsize : 1.0;
+            vec3 off = pos - light.position;
+            uv = vec2(dot(off, u), dot(off, v)) / size + 0.5;
+        }
+    }
+    return tex_sample(light.texture, uv, vec2(0.0), vec2(0.0), TEXFILTER_BILINEAR, 1u, false).rgb;
+}
+
 void traverse(inout PathState state) {
     state.hit = trace(state.ray, state.hid);
     if (state.hit.distance > 0) {
@@ -1560,12 +1650,11 @@ void traverse(inout PathState state) {
     }
 }
 
-void directlight(inout PathState state) {
+void directlight(inout PathState state, inout ComputeState vars) {
     state.direct = vec3(0);
     if (ubo.direct == 0 || ubo.emissives == 0) return;
     state.count_emission = false;
     vec3 outgoing = -state.ray.direction;
-    Material material = materialIn[state.hit.material];
     uint eid;
     float area;
     float pmf;
@@ -1584,32 +1673,77 @@ void directlight(inout PathState state) {
     if (dot(ng, to_light) > 0.0) ng = -ng;
     float cos_light = max(dot(ng, -to_light), 0.0);
     float p_omega = p_area * dist * dist / cos_light;
-    float ks = luminance(material.specular);
-    float kd = luminance(material.diffuse);
+    float ks = luminance(vars.material.specular);
+    float kd = luminance(vars.material.diffuse);
     float kskd = ks + kd;
     float pd = kd/kskd;
     float ps = ks/kskd;
-    state.direct = emission * lambertian_throughput(outgoing, state.hit.normal, to_light, material) / (p_omega);
+    state.direct = emission * lambertian_throughput(outgoing, state.hit.normal, to_light, vars.material) / (p_omega);
     state.dsample = pos;
 }
 
-bool lambertian_brdf(inout PathState state) {
-    Material material = materialIn[state.hit.material];
+void scenelight(inout PathState state, inout ComputeState vars) {
+    state.scene = vec3(0);
+    state.sdirection = vec3(0);
+    state.sdistance = -1;
+    if (ubo.scenelighting == 0 || ubo.lights == 0) return;
+    float pmf;
+    uint lid = pick_scene_light(state.seed, state.hit.position, pmf);
+    if (lid == uint(-1)) return;
+    SceneLight light = lightIn[lid];
+    float pdf = 1.0;
+    if (light.mode == LIGHT_MODE_IBL) {
+        // TODO:
+    }
+    vec3 to_light = light.position - state.hit.position;
+    state.sdistance = length(to_light);
+    float falloff = 1.0;
+    if (light.angle == 0 && light.direction == vec3(0)) { // point light
+        state.sdirection = normalize(to_light);
+    } else if (light.angle != 0) { // spot light
+        if (light.direction == vec3(0)) light.direction = vec3(0, -1, 0);
+        state.sdirection = normalize(to_light);
+        float angle = acos(clamp(dot(-state.sdirection, normalize(light.direction)), -1.0, 1.0));
+        float lightangle = radians(light.angle / 2.0);
+        if (angle > lightangle) return;
+        if (angle > lightangle * (1.0 - light.penumbra)) falloff -= (angle - lightangle * (1.0 - light.penumbra)) / (light.penumbra * lightangle);
+    } else { // directional light
+        state.sdirection = -normalize(light.direction);
+        state.sdistance = FLTMAX;
+    }
+    if (light.size > 0.0) {
+        if (state.sdistance == FLTMAX) {
+            state.sdirection = sample_cone(state.seed, state.sdirection, cos(radians(min(light.size, 179.0) * 0.5)));
+        } else if (state.sdistance > light.size) {
+            state.sdirection = sample_cone(state.seed, state.sdirection, sqrt(1.0 - (light.size * light.size) / (state.sdistance * state.sdistance)));
+            float b = dot(to_light, state.sdirection);
+            state.sdistance = b - sqrt(max(b * b - state.sdistance * state.sdistance + light.size * light.size, 0.0)); // to the near side of the sphere
+        }
+    }
+    float ndotl = max(dot(state.sdirection, state.hit.normal), 0.0);
+    if (ndotl <= 0 || dot(state.sdirection, state.hit.geonormal) <= 0.0) return;
+    vec3 f = lambertian_throughput(-vars.original.direction, state.hit.normal, state.sdirection, vars.material);
+    //if (env) f *= mis_power(pdf, lambertian_pdf(outgoing, h.normal, state.sdirection, material)) / pdf; TODO:
+    state.scene = f * light.color * falloff * light_projection(light, state.hit.position, state.sdirection) / pmf;
+}
+
+bool lambertian_brdf(inout PathState state, inout ComputeState vars) {
     vec3 outgoing = -state.ray.direction;
-    float ks = luminance(material.specular);
-    float kd = luminance(material.diffuse);
+    float ks = luminance(vars.material.specular);
+    float kd = luminance(vars.material.diffuse);
     float kskd = ks + kd;
     float pd = kskd > 0.0 ? kd / kskd : 1.0;
     float ps = 1.0 - pd;
     vec3 R = reflect(-outgoing, state.hit.normal);
     bool specular = random(state.seed) >= pd;
-    vec3 incoming = !specular ? onb(state.hit.normal, sample_cosine_weighted_lobe(state.seed)) : onb(R, sample_specular_phong_lobe(state.seed, material.shiny));
+    vars.lobe = specular ? SPECULAR_LOBE : DIFFUSE_LOBE;
+    vec3 incoming = !specular ? onb(state.hit.normal, sample_cosine_weighted_lobe(state.seed)) : onb(R, sample_specular_phong_lobe(state.seed, vars.material.shiny));
     vec3 throughput = 
-        ((material.diffuse / PI) +
-        (material.specular * (material.shiny + 2.0) /
-        (2.0 * PI) * pow(max(dot(R, incoming), 0.0), material.shiny))) *
+        ((vars.material.diffuse / PI) +
+        (vars.material.specular * (vars.material.shiny + 2.0) /
+        (2.0 * PI) * pow(max(dot(R, incoming), 0.0), vars.material.shiny))) *
         max(0.0, dot(incoming, state.hit.normal));
-    float pdf = (pd * diffuse_pdf(state.hit.normal, incoming) + ps * specular_pdf(incoming, R, material.shiny));
+    float pdf = (pd * diffuse_pdf(state.hit.normal, incoming) + ps * specular_pdf(incoming, R, vars.material.shiny));
     if (dot(incoming, state.hit.geonormal) <= 0.0) {
         throughput = vec3(0.0);
         pdf = 0.0;
@@ -1622,17 +1756,15 @@ bool lambertian_brdf(inout PathState state) {
     state.throughput /= p;
     state.ray.position = epsilon_offset(state.hit.position, dot(incoming, state.hit.geonormal) > 0.0 ? state.hit.geonormal : -state.hit.geonormal);
     state.ray.direction = incoming;
-    directlight(state);
+    directlight(state, vars);
+    scenelight(state, vars);
     return true;
 }
 
-bool bounce(inout PathState state) {
-    Material material = materialIn[state.hit.material];
-    switch (material.model) {
+bool bounce(inout PathState state, inout ComputeState vars) {
+    switch (vars.material.model) {
         case LAMBERTIAN_MODEL:
-            return lambertian_brdf(state);
-//          void brdf(in vec3 outgoing, in vec3 previous, inout Hit h, in uint tid, in Material material, out vec3 incoming, out float pdf, out vec3 throughput, inout float ior, inout uint medium, inout float wavelength) {
-//            sample_lambertian(outgoing, h, material, incoming, pdf, throughput);
+            return lambertian_brdf(state, vars);
             break;
         default: break;
     }
@@ -1647,25 +1779,97 @@ void shadows(inout PathState state) {
         Ray sray = { epsilon_offset(state.hit.position, state.hit.geonormal), to_light };
         if (!occluded(sray, dist * (1.0 - 1e-3)) && !splat_occluded(sray, dist * (1.0 - 1e-3))) // TODO: maybe combine splat_occluded and occluded?
             state.radiance += min(state.throughput * state.direct, MAX_CONTRIBUTION);
+        state.direct = vec3(0.0);
+    }
+    if (state.scene != vec3(0.0) && state.sdistance >= 0.0) {
+        Ray sray = { epsilon_offset(state.hit.position, state.hit.geonormal), state.sdirection };
+        if (!occluded(sray, state.sdistance) && !splat_occluded(sray, state.sdistance)) // TODO: maybe combine splat_occluded and occluded?
+            state.radiance += min(state.throughput * state.scene, MAX_CONTRIBUTION);
+        state.scene = vec3(0.0);
+    }
+}
+
+void applytexture(inout PathState state, inout ComputeState vars) {
+    vars.st = surface_texcoord(state.hid, state.hit.uv, state.differential, true);
+    bool textured = false;
+    for (uint k = 0u; k < MATERIAL_TEXTURE_SLOTS; k++) textured = textured || vars.material.textures[k] != 0u;
+    if (textured && vars.st.valid) {
+        uint mesh = surface_mesh(state.hid);
+        uint tfilter = TEXFILTER_BILINEAR;
+        uint anisotaps = TEX_DEFAULT_ANISO;
+        bool recursive = false;
+        if (mesh != uint(-1)) {
+            tfilter = transformsIn[mesh].texfilter;
+            anisotaps = transformsIn[mesh].anisotaps;
+            recursive = transformsIn[mesh].raydiff != 0u;
+        }
+        if (!(vars.primary || recursive)) {
+            vars.st.dx = vec2(0.0);
+            vars.st.dy = vec2(0.0);
+        }
+        for (uint k = 0u; k < TEXSLOT_NORMAL; k++) {
+            uint handle = vars.material.textures[k];
+            if (handle == 0u) continue;
+            vec4 t = tex_sample(handle, vars.st.uv, vars.st.dx, vars.st.dy, tfilter, anisotaps, false);
+            switch (k) {
+                case TEXSLOT_EMISSION: vars.material.emission *= t.rgb; break;
+                case TEXSLOT_AMBIENT: vars.material.ambient *= t.rgb; break;
+                case TEXSLOT_DIFFUSE: vars.material.diffuse *= t.rgb; break;
+                case TEXSLOT_SPECULAR: vars.material.specular *= t.rgb; break;
+                case TEXSLOT_ABSORBTION: vars.material.absorbtion *= t.rgb; break;
+                case TEXSLOT_DISPERSION: vars.material.dispersion *= t.rgb; break;
+                case TEXSLOT_SCATTERING: vars.material.scattering *= t.rgb; break;
+                case TEXSLOT_ANISOTROPY: vars.material.anisotropy *= t.r; break;
+                case TEXSLOT_SCALE: vars.material.scale *= t.r; break;
+                case TEXSLOT_SUBSURFACE: vars.material.subsurface *= t.r; break;
+                case TEXSLOT_IOR: vars.material.ior *= t.r; break;
+                case TEXSLOT_SHINY: vars.material.shiny *= t.r; break;
+                default: break;
+            }
+        }
+        uint nh = vars.material.textures[TEXSLOT_NORMAL];
+        if (nh != 0u) {
+            vec3 tn = tex_sample(nh, vars.st.uv, vars.st.dx, vars.st.dy, tfilter, anisotaps, true).xyz * 2.0 - 1.0;
+            if ((tex_flags(nh) & TEX_FLAG_FLIPGREEN) != 0u) tn.y = -tn.y;
+            state.hit.normal = shading_normal_adapt(surface_normal_map(vars.st, state.hit.normal, tn), state.hit.geonormal, -state.ray.direction);
+        }
+    }
+}
+
+void applydifferentials(inout PathState state, inout ComputeState vars) {
+    vec3 shade_n = state.hit.normal;
+    bool mapped = vars.st.valid && vars.material.textures[TEXSLOT_NORMAL] != 0u;
+    vec3 dnx = mapped ? vec3(0.0) : vars.st.dndx - shade_n * dot(shade_n, vars.st.dndx);
+    vec3 dny = mapped ? vec3(0.0) : vars.st.dndy - shade_n * dot(shade_n, vars.st.dndy);
+    if (vars.material.model == MIRROR_MODEL || vars.material.model == DIELECTRIC_MODEL) {
+        if (dot(state.ray.direction, shade_n) * dot(-vars.original.direction, shade_n) > 0.0) rd_reflect(state.differential, vars.original.direction, shade_n, dnx, dny);
+        //else rd_refract(state.differential, vars.original.direction, state.ray.direction, shade_n, dnx, dny, g_refract_eta); TODO: g_refract_eta
+    } else {
+        float spread = vars.lobe == SPECULAR_LOBE ? RD_DIFFUSE_SPREAD * sqrt(2.0 / (max(vars.material.shiny, 0.0) + 2.0)) : RD_DIFFUSE_SPREAD;
+        rd_scatter(state.differential, state.ray.direction, spread);
     }
 }
 
 void pathtrace(inout PathState state) {
     for (int i = 0; i < ubo.maxbounces; i++) {
         if (state.hit.distance <= 0) break;
-        Material material = materialIn[state.hit.material];
-        if (material.emission != vec3(0.0) && state.count_emission) {
-            state.radiance += state.throughput * material.emission;
+        ComputeState vars;
+        vars.material = materialIn[state.hit.material];
+        vars.primary = i == 0;
+        vars.original = state.ray;
+        vars.lobe = UNKNOWN_LOBE;
+        if (vars.material.emission != vec3(0.0) && state.count_emission) {
+            state.radiance += state.throughput * emission_at(state.hid, state.hit.uv);
             break;
         }
-        if (!bounce(state)) break;
+        applytexture(state, vars);
+        if (!bounce(state, vars)) break;
+        applydifferentials(state, vars);
         shadows(state);
-        if ((material.model == LAMBERTIAN_MODEL || material.model == SUBSURFACE_MODEL) && ubo.direct != 0 && ubo.directonly != 0) break; // WARN: hack, in wavefront simply don't queue if direct is running
+        if ((vars.material.model == LAMBERTIAN_MODEL || vars.material.model == SUBSURFACE_MODEL) && ubo.direct != 0 && ubo.directonly != 0) break; // WARN: hack, in wavefront simply don't queue if direct is running
         traverse(state);
     }
     // next:
-    // 1. applytexture
-    // 1.5 ray differentials
     // 2. scene lights
     // 3. scene lights only
     // 4. scene light shadows
@@ -1674,6 +1878,8 @@ void pathtrace(inout PathState state) {
     // 7. dielectrics
     // 8. subsurface
     // 9. sss exit lighting?
+    // 10. debug modes
+    // 11. denoising
 }
 
 void main() {
@@ -1705,6 +1911,7 @@ void main() {
     state.throughput = vec3(1.0);
     state.count_emission = true;
     state.direct = vec3(0);
+    state.scene = vec3(0);
 
     // traverse initial rays (make sure to do in separate wavefront!)
     traverse(state);

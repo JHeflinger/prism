@@ -257,6 +257,8 @@ static void DrawMeshOperations(size_t mesh, MeshDescriptor* md, float width) {
         for (TriangleID start = md->tstart; start <= md->tend; start++)
             TriangleReference(start)->material = g_material_base;
         UpdateTriangles();
+        UpdateEmissives();
+        RefreshEmissives();
         loginfo("Reset object \"%s\" material to \"%s\"", *MeshNameReference(g_edit_item_index), *MaterialNameReference(g_material_base));
     }
     UIDropdownMenu(sboxwidth, NumMaterials(), MaterialNameReference(0), DropdownSelectBaseMaterial, &g_material_base);
