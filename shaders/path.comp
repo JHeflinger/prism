@@ -1293,6 +1293,11 @@ layout(binding = 21) readonly #import SubsurfacePosedSSBODef;
 #import RayDifferentialSuite
 #import SurfaceSuite
 
+struct DelayedSample {
+    vec3 contribution;
+    vec3 position;
+};
+
 struct PathState {
     uvec4 seed;
     uint index;
@@ -1302,8 +1307,7 @@ struct PathState {
     uint hid;
     vec3 radiance;
     vec3 throughput;
-    vec3 direct; // TODO: substructs
-    vec3 dsample;
+    DelayedSample direct;
     vec3 scene;
     vec3 sdirection; // TODO: can probably turn this into the vec3 sample too
     float sdistance;
@@ -1651,7 +1655,7 @@ void traverse(inout PathState state) {
 }
 
 void directlight(inout PathState state, inout ComputeState vars) {
-    state.direct = vec3(0);
+    state.direct.contribution = vec3(0);
     if (ubo.direct == 0 || ubo.emissives == 0) return;
     state.count_emission = false;
     vec3 outgoing = -state.ray.direction;
@@ -1678,8 +1682,8 @@ void directlight(inout PathState state, inout ComputeState vars) {
     float kskd = ks + kd;
     float pd = kd/kskd;
     float ps = ks/kskd;
-    state.direct = emission * lambertian_throughput(outgoing, state.hit.normal, to_light, vars.material) / (p_omega);
-    state.dsample = pos;
+    state.direct.contribution = emission * lambertian_throughput(outgoing, state.hit.normal, to_light, vars.material) / (p_omega);
+    state.direct.position = pos;
 }
 
 void scenelight(inout PathState state, inout ComputeState vars) {
@@ -1772,14 +1776,14 @@ bool bounce(inout PathState state, inout ComputeState vars) {
 }
 
 void shadows(inout PathState state) {
-    if (state.direct != vec3(0.0)) {
-        vec3 to_light = state.dsample - state.hit.position;
+    if (state.direct.contribution != vec3(0.0)) {
+        vec3 to_light = state.direct.position - state.hit.position;
         float dist = length(to_light);
         to_light = normalize(to_light);
         Ray sray = { epsilon_offset(state.hit.position, state.hit.geonormal), to_light };
         if (!occluded(sray, dist * (1.0 - 1e-3)) && !splat_occluded(sray, dist * (1.0 - 1e-3))) // TODO: maybe combine splat_occluded and occluded?
-            state.radiance += min(state.throughput * state.direct, MAX_CONTRIBUTION);
-        state.direct = vec3(0.0);
+            state.radiance += min(state.throughput * state.direct.contribution, MAX_CONTRIBUTION);
+        state.direct.contribution = vec3(0.0);
     }
     if (state.scene != vec3(0.0) && state.sdistance >= 0.0) {
         Ray sray = { epsilon_offset(state.hit.position, state.hit.geonormal), state.sdirection };
@@ -1910,7 +1914,8 @@ void main() {
     state.hid = -1;
     state.throughput = vec3(1.0);
     state.count_emission = true;
-    state.direct = vec3(0);
+    state.direct.contribution = vec3(0);
+    state.direct.position = vec3(0);
     state.scene = vec3(0);
 
     // traverse initial rays (make sure to do in separate wavefront!)
