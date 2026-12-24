@@ -245,7 +245,7 @@ void PathtracePipeline() {
     } else {
         PathtraceStage(); // TODO: eventually depreciate
     }
-    if (RendererCamera()->config.flags & DENOISE_SHADER_FLAG) DenoiseStage();
+    if (RendererCamera()->config.denoise && (RendererCamera()->config.flags & DENOISE_SHADER_FLAG)) DenoiseStage();
     TonemapStage();
     if (!(RendererCamera()->config.flags & HEADLESS_SHADER_FLAG)) AnalyzeStage();
 }

@@ -1327,6 +1327,11 @@ struct MediumDetails {
     float wavelength;
 };
 
+struct DebugEvent {
+    uint kind;
+    uint count;
+};
+
 struct PathState {
     uvec4 seed;
     uint index;
@@ -1343,11 +1348,17 @@ struct PathState {
     LastValues last;
     float envpmf;
     MediumDetails medium;
+    DebugEvent debug;
 };
 
 #define UNKNOWN_LOBE 0u
 #define DIFFUSE_LOBE 1u
 #define SPECULAR_LOBE 2u
+
+#define SSS_KIND_NONE        0u   // grey: no subsurface event on this path
+#define SSS_KIND_CLOUD       1u   // green: splat-cloud scatter
+#define SSS_KIND_WALK        2u   // red: random walk
+#define SSS_KIND_UNPROJECTED 3u   // yellow: cloud whose exit projection failed
 
 struct ComputeState {
     Material material;
@@ -2017,6 +2028,11 @@ vec3 sample_henyey_greenstein(inout uvec4 seed, vec3 outgoing, float g) {
     return onb(outgoing, local);
 }
 
+void sss_debug_event(inout PathState state, uint kind, uint cost_before) {
+    state.debug.count += bvh_counter - cost_before;
+    if (state.debug.kind == SSS_KIND_NONE) state.debug.kind = kind;
+}
+
 Ray sss_walk_enter(inout uvec4 seed, vec3 position, vec3 outside, vec3 incident, float anisotropy) {
     Ray ray;
     ray.direction = sample_henyey_greenstein(seed, incident, anisotropy);
@@ -2483,12 +2499,13 @@ SSSCloudSample sss_cloud_sample(inout uvec4 seed, SSSObject o, uint base, vec3 e
     return s;
 }
 
-bool sss_splat_scatter(inout uvec4 seed, inout Hit h, uint tid, Material material, out vec3 throughput, out vec3 direction, out vec3 axis, out float exponent) {
+bool sss_splat_scatter(inout uvec4 seed, inout Hit h, uint tid, Material material, out vec3 throughput, out vec3 direction, out vec3 axis, out float exponent, out bool projected) {
     throughput = vec3(0.0);
     direction = h.normal;
     SSSObject o;
     axis = h.normal;
     exponent = 1.0;
+    projected = false;
     if (!sss_find_object(tid, o)) return false;
     int channel = -1;
     if (o.channels == 3u) {
@@ -2512,6 +2529,7 @@ bool sss_splat_scatter(inout uvec4 seed, inout Hit h, uint tid, Material materia
     h.geonormal = s.normal;
     axis = s.axis;
     exponent = s.exponent;
+    projected = s.projected;
     return true;
 }
 
@@ -2528,6 +2546,13 @@ void vertex_response(in PathState state, in ComputeState vars, vec3 incoming, ou
         f = lambertian_throughput(outgoing, state.hit.normal, incoming, vars.material);
         pdf = lambertian_pdf(outgoing, state.hit.normal, incoming, vars.material);
     }
+}
+
+vec3 cheap_spectral_color(in vec3 rgb) {
+    float lambdaR = 610.0;
+    float lambdaG = 550.0;
+    float lambdaB = 460.0;
+    return cheap_wavelength_to_rgb(lambdaR) * rgb.r + cheap_wavelength_to_rgb(lambdaG) * rgb.g + cheap_wavelength_to_rgb(lambdaB) * rgb.b;
 }
 
 void traverse(inout PathState state) {
@@ -2789,7 +2814,10 @@ bool subsurface_bsdf(inout PathState state, inout ComputeState vars) {
     vec3 throughput;
     vec3 axis;
     float exponent;
-    if (ubo.sssplats > 0 && sss_splat_scatter(state.seed, state.hit, state.hid, vars.material, throughput, incoming, axis, exponent)) {
+    uint cost_before = bvh_counter;
+    bool projected;
+    if (ubo.sssplats > 0 && sss_splat_scatter(state.seed, state.hit, state.hid, vars.material, throughput, incoming, axis, exponent, projected)) {
+        sss_debug_event(state, projected ? SSS_KIND_CLOUD : SSS_KIND_UNPROJECTED, cost_before);
         state.throughput *= throughput / p_sss;
         state.count_emission = true;                                            // exit lighting turns this off if it samples emitters
         if (ubo.sssexitlight != 0u) subsurface_exitlight(state, vars, axis, exponent);
@@ -2806,6 +2834,7 @@ bool subsurface_bsdf(inout PathState state, inout ComputeState vars) {
     vec3 exit_normal, exit_geonormal, walk;
     subsurface_walk(state.seed, ray, walk, state.hit, vars.material, walk_medium, exited, exit_normal, exit_geonormal);
     state.throughput *= walk;
+    sss_debug_event(state, SSS_KIND_WALK, cost_before); 
     if (!exited) return false;
     incoming = state.hit.normal;
     if (ubo.sssexitlight > 0u) {
@@ -2968,10 +2997,8 @@ void pathtrace(inout PathState state) {
         if ((vars.material.model == LAMBERTIAN_MODEL || vars.material.model == SUBSURFACE_MODEL) && ubo.direct != 0 && ubo.directonly != 0) break; // WARN: hack, in wavefront simply don't queue if direct is running
         if ((vars.material.model == LAMBERTIAN_MODEL || vars.material.model == SUBSURFACE_MODEL) && ubo.scenelighting != 0 && ubo.scenelightingonly != 0) break; // WARN: hack, in wavefront simply don't queue if scenelighting is running
         traverse(state);
+        state.debug.count += 1;
     }
-    // next:
-    // 10. debug modes
-    // 11. denoising
 }
 
 void main() {
@@ -3009,23 +3036,51 @@ void main() {
     state.medium.ior = 1.0;
     state.medium.material = AIR_MEDIUM;
     state.medium.wavelength = -1.0;
+    state.debug.count = 0;
+    state.debug.kind = 0;
 
     // traverse initial rays (make sure to do in separate wavefront!)
+    vec3 fnorm = vec3(0,0,1);
+    float fdist = -1.0;
+    float fsurface = -1.0;
     traverse(state);
+    if (state.splat.id != uint(-1)) {
+        fnorm = -state.ray.direction;
+        fdist = state.splat.volume;
+        fsurface = -2.0;
+    } else {
+        fnorm = dot(state.hit.normal, state.ray.direction) > 0.0 ? -state.hit.normal : state.hit.normal;
+        fdist = state.hit.distance;
+        fsurface = float(state.hit.material);
+    }
+    // denoiser features
+    imageStore(gbufferImage, ivec2(rx, ry), vec4(encode_normal(normalize(fnorm)), fdist, fsurface));
+
 
     // pathtrace
     pathtrace(state);
 
     vec3 color = state.radiance;
-    // TODO: if (ubo.spectral != 0) color = cheap_spectral_color(color);
+    if (ubo.spectral != 0) color = cheap_spectral_color(color);
     raygenIn[gl_GlobalInvocationID.x].tid = state.hid;
     raygenIn[gl_GlobalInvocationID.x].distance = state.hit.distance;
 
     // failures
     if (stack_failure) color = vec3(1.0, 0.0, 0.0);
 
-    // denoiser features
-    //imageStore(gbufferImage, ivec2(rx, ry), vec4(encode_normal(normalize(g_first_normal)), g_first_distance, g_first_surface));
+    // debug bounces
+    if (ubo.debugmode == DEBUG_BOUNCES) color = vec3(float(state.debug.count), 0.0, 0.0);
+    else if (ubo.debugmode == DEBUG_SSS_PATH) {
+        if (state.debug.kind == SSS_KIND_CLOUD) color = vec3(0.0, 1.0, 0.0);
+        else if (state.debug.kind == SSS_KIND_WALK) color = vec3(1.0, 0.0, 0.0);
+        else if (state.debug.kind == SSS_KIND_UNPROJECTED) color = vec3(1.0, 1.0, 0.0);
+        else color = vec3(0.05);
+    } else if (ubo.debugmode == DEBUG_SSS_COST) {
+        // log scale: black 0, blue ~16, green ~256, red >= 4096 nodes
+        float t = clamp(log2(1.0 + float(state.debug.count)) / 12.0, 0.0, 1.0);
+        color = clamp(vec3(3.0 * t - 1.5, 1.5 - abs(3.0 * t - 1.5), 1.5 - 3.0 * t), 0.0, 1.0)
+              * step(0.5, float(state.debug.count));
+    }
 
     // write to image (rgb: sum of samples, a: sum of squared sample luminance, used to estimate variance)
     float lum = luminance(color);
