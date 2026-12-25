@@ -12,6 +12,9 @@ const int SSS_FLIGHT_SCATTERED = 0;
 const int SSS_FLIGHT_EXITED = 1;
 const int SSS_FLIGHT_ESCAPED = 2;
 
+// approx based on cheap_wavelength_to_rgb
+const vec3 WAVEMASK_MEAN = vec3(0.565278, 0.368750, 0.265000);
+
 #import SplatConstants
 #import BVHNodeDef;
 #import FlatBVHNodeDef;
@@ -1506,17 +1509,15 @@ bool dielectric_bsdf(inout PathState state, inout ComputeState vars) {
     float cosi = dot(outgoing, state.hit.normal);
     float eta_i = state.medium.ior;
     float eta_t = vars.material.ior;
-    float pdf_mod = 1.0;
     uint mat_t = state.hit.material;
     vec3 absorb = beer_lambert(state.medium.material, length(state.ray.position - state.hit.position));
     vec3 wavemask = vec3(1.0);
     vec3 throughput = vec3(1.0);
     vec3 incoming = vec3(0.0);
     float pdf = 1.0;
-    if (state.medium.wavelength < 0 && vars.material.dispersion != vec3(0)) {
+    if (state.medium.wavelength < 0.0 && vars.material.dispersion != vec3(0)) {
         state.medium.wavelength = mix(380.0, 780.0, random(state.seed));
-        pdf_mod = 1.0 / (780.0 - 380.0);
-        wavemask = cheap_wavelength_to_rgb(state.medium.wavelength);
+        wavemask = cheap_wavelength_to_rgb(state.medium.wavelength) / WAVEMASK_MEAN;
     }
     if (state.medium.wavelength >= 0 && vars.material.dispersion != vec3(0)) eta_t *= interpolated_ior(vars.material, state.medium.wavelength);
     if (state.medium.material == mat_t) {
@@ -1527,7 +1528,7 @@ bool dielectric_bsdf(inout PathState state, inout ComputeState vars) {
     if (random(state.seed) < F) {
         incoming = reflect(-outgoing, state.hit.normal);
         throughput = vec3(F) * absorb * wavemask;
-        pdf = F * pdf_mod;
+        pdf = F;
     } else {
         float eta = (cosi > 0.0) ? eta_i / eta_t : eta_t / eta_i;
         vars.refracteta = eta;
@@ -1535,13 +1536,13 @@ bool dielectric_bsdf(inout PathState state, inout ComputeState vars) {
         if (!refract_ray(-outgoing, Nt, eta, incoming)) {
             incoming = reflect(-outgoing, state.hit.normal);
             throughput = vec3(1.0) * absorb * wavemask;
-            pdf = F * pdf_mod;
+            pdf = F;
         } else if (dot(incoming, state.hit.geonormal) >= 0.0) {
             throughput = vec3(0.0);
             pdf = 0.0;
         } else {
             throughput = vec3(1.0 - F) * absorb * wavemask;
-            pdf = (1.0 - F) * pdf_mod;
+            pdf = (1.0 - F);
             state.medium.ior = eta_t;
             state.medium.material = mat_t;
         }
@@ -1779,6 +1780,8 @@ void main() {
     state.medium.wavelength = -1.0;
     state.debug.count = 0;
     state.debug.kind = 0;
+    state.envpmf = 0;
+    state.last.pdf = 0;
 
     // traverse initial rays (make sure to do in separate wavefront!)
     vec3 fnorm = vec3(0,0,1);
