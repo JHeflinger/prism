@@ -1629,7 +1629,8 @@ float light_visibility(in PathState state, vec3 target, bool shadowing) {
     float dist = length(to_light);
     to_light /= dist;
     float tmax = dist * (1.0 - 1e-3);
-    Ray sray = Ray(volume ? base : epsilon_offset(base, state.hit.geonormal), to_light);
+    vec3 side = dot(to_light, state.hit.geonormal) > 0.0 ? state.hit.geonormal : -state.hit.geonormal;
+    Ray sray = Ray(volume ? base : epsilon_offset(base, side), to_light); // start on the light's side of the surface
     if (shadowing && occluded(sray, tmax)) return 0.0;
     if (volume) return volume_transmittance(sray, tmax);
     return (shadowing && splat_occluded(sray, tmax)) ? 0.0 : 1.0;
